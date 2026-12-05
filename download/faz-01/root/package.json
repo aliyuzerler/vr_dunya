@@ -1,0 +1,18 @@
+{
+  "name": "opensim-client-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OpenSimulator uyumlu sosyal sanal dünya istemcisi — monorepo orkestrasyonu (kurallar: AGENTS.md, mimari: docs/)",
+  "scripts": {
+    "mobile:install": "npm --prefix apps/mobile install",
+    "mobile:lint": "npm --prefix apps/mobile run lint",
+    "mobile:typecheck": "npm --prefix apps/mobile run typecheck",
+    "mobile:format:check": "npm --prefix apps/mobile run format:check",
+    "contracts:install": "npm --prefix packages/contracts install",
+    "contracts:test": "npm --prefix packages/contracts test",
+    "contracts:typecheck": "npm --prefix packages/contracts run typecheck",
+    "gateway:build": "dotnet build services/gateway/OpenSimGateway.csproj",
+    "gateway:test": "dotnet test tests/gateway/OpenSimGateway.Tests.csproj",
+    "check": "bash scripts/dev/check-all.sh"
+  }
+}

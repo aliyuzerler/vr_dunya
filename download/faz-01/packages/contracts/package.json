@@ -1,0 +1,18 @@
+{
+  "name": "@opensim-client/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "OpenSimClient sözleşmeleri: versiyonlu JSON Schema'lar + TypeScript tipleri (tek kaynak: schemas/v1)",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "ajv": "^8.17.1",
+    "typescript": "~6.0.3"
+  }
+}

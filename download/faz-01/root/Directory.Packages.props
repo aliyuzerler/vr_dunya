@@ -1,0 +1,21 @@
+<Project>
+  <!--
+    Merkezi paket sürüm yönetimi (Central Package Management).
+    Sürümler 2026-12-05 tarihinde NuGet kayıt API'sinden doğrulandı (PHASE-00.md §1).
+    AGENTS.md §3: "çalışan sürümleri lockfile ile sabitle".
+  -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- ASP.NET Core 10.0.x hattı (.NET 10 LTS; 11.0.x = .NET 11 STS, kullanılmaz) -->
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
+    <!-- Test yığını -->
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="coverlet.collector" Version="10.1.1" />
+  </ItemGroup>
+</Project>

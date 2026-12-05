@@ -1,0 +1,14 @@
+<Project>
+  <!--
+    Repo geneli ortak MSBuild ayarları (services/gateway + tests/gateway dahil).
+    AGENTS.md §4: C# nullable reference types açık olmalı.
+    NOT (Faz 00 spike bulgusu): LibreMetaverse, InvariantGlobalization=true ile
+    TypeInitializationException fırlatıyor ("en-us" kültürü ister); bu ayar kapalı kalır.
+  -->
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- InvariantGlobalization KULLANILMAZ (TECH_STACK_DECISION.md D11) -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+</Project>

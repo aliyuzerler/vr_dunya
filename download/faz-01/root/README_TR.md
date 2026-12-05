@@ -1,0 +1,100 @@
+# OpenSimulator Uyumlu React Native Sosyal Dünya İstemcisi — ZCode Geliştirme Paketi
+
+OpenSimulator tabanlı sosyal sanal dünya istemcisi: React Native mobil uygulama + ASP.NET Core gateway, fazlar halinde geliştirilir (kurallar: `AGENTS.md`, fazlar: `prompts/`).
+
+## Proje durumu
+
+- **Faz 00 tamamlandı (2026-12-05, PASS)** — teknik doğrulama ve kararlar: `docs/phase-reports/PHASE-00.md`, karar kayıtları: `docs/decisions/`. Özet: LibreMetaverse 3.5.0 ailesi .NET 10 spike'ında doğrulandı (prim → GLB hattı çalışıyor); 3D renderer kararı Faz 06 ölçümüne ertelendi (`@react-three/native` npm'de yayında değil — bkz. `references/KAYNAKLAR.md` düzeltme notu); test grid bilgisi `docs/decisions/OPEN_SIM_TEST_PROFILE.md` içinde hâlâ TBD.
+- **Faz 01 tamamlandı (2026-12-05, PASS)** — monorepo iskeleti çalışır durumda: sözleşmeler (8/8 test), mobil (lint+typecheck+format temiz), gateway (13/13 test). Rapor: `docs/phase-reports/PHASE-01.md`.
+- Sıradaki faz: **Faz 02 — Gateway omurgası** (`prompts/02_GATEWAY_OMURGA.md`).
+
+## Depo yapısı
+
+```
+apps/mobile/           React Native 0.88 + Expo SDK 58 (dev build/CNG), TypeScript strict, Expo Router
+services/gateway/     ASP.NET Core (.NET 10 LTS) — health, OpenAPI, hata zarfı, correlation ID
+packages/contracts/   Versiyonlu JSON Schema (v1) + TS tipleri — WS olayları ve REST hata zarfının tek kaynağı
+tests/gateway/        Gateway xUnit testleri (WebApplicationFactory)
+docs/                 Mimari, kurallar, faz raporları ve karar kayıtları
+prompts/              Faz promptları (MASTER_PROMPT.md ile yönetilir)
+scripts/              Yerel geliştirme scriptleri (scripts/dev/check-all.sh)
+.github/workflows/    CI (contracts + mobile + gateway + android-build)
+```
+
+## Hızlı başlangıç (yeni geliştirici)
+
+Gerekenler: Node ≥ 22.11, JDK 17 + Android SDK (mobil için; Android 15/API 35), .NET 10 SDK (gateway için), macOS+Xcode (iOS build).
+
+```bash
+# Mobil: kurulup lint/typecheck ile doğrulanır
+npm --prefix apps/mobile install
+cp apps/mobile/.env.example apps/mobile/.env
+npm --prefix apps/mobile run lint
+npm --prefix apps/mobile run typecheck
+npm --prefix apps/mobile run start        # Metro geliştirme sunucusu
+
+# Gateway:
+dotnet run --project services/gateway     # http://localhost:5000 — GET /health, GET / (durum), Development'ta /openapi/v1.json
+
+# Sözleşmeler:
+npm --prefix packages/contracts install
+npm --prefix packages/contracts test
+
+# Tüm kapılar (CI ile aynı adımlar):
+npm run check
+```
+
+## Önemli mimari kararı
+
+Bu ürün, OpenSimulator'ın kendisini React Native'e çevirmek değildir. OpenSimulator sunucu tarafında kalır. Mobil uygulama React Native ile geliştirilir. React Native uygulaması, kendi ASP.NET Core Gateway servisine WebSocket/HTTPS üzerinden bağlanır. Gateway, OpenSimulator viewer protokolünü LibreMetaverse gibi .NET istemci kütüphanesiyle yürütür.
+
+**Önerilen ilk mimari:**
+
+- Mobil istemci: React Native + TypeScript, Android ve iOS.
+- 3D katmanı: Renderer Adapter arayüzü. İlk teknik kanıtlamada `@react-three/native` / Three.js ile `react-native-filament` karşılaştırılır. Tek bir renderer'a erken kilitlenilmez.
+- Gateway: ASP.NET Core, C#/.NET 10 LTS (05.12.2026 itibarıyla önerilen destekli LTS); Faz 00’da güncel destek tablosunu yeniden doğrula.
+- OpenSimulator bağlantısı: LibreMetaverse; gerçek paket ve sürüm uyumluluğu ilk fazda doğrulanır.
+- Gerçek zamanlı mobil iletişim: WebSocket; kimlik doğrulama ve yönetim API'leri HTTPS.
+- Veri katmanı: PostgreSQL; kısa ömürlü oturum / cache için gerektiği ölçüde Redis.
+- İlk sürümde uygulama içi cüzdan, OpenSimulator'ın varsayılan para modülüyle aynı şey değildir. Ayrı, sunucu kontrollü bir ekonomi servisi olarak tasarlanır.
+
+## OpenSimulator uyumluluk sınırı
+
+OpenSimulator bir 3D viewer uygulaması değildir. Standart OpenSimulator uyumlu viewer'lar masaüstü odaklıdır. React Native ile mobil viewer geliştirmek mümkündür ancak protokol, sahne oluşturma, prim/mesh/texture yükleme, avatar görünümü, animasyon ve bölge geçişleri ayrıca uygulanmalıdır.
+
+OpenSimulator viewer trafiği LLUDP ve HTTP Capabilities/Event Queue bileşimidir. Bazı grid'lerde desteklenen capabilities farklı olabilir. Avatar görünümü (wearables, baked textures, avatar appearance) çok adımlıdır ve MVP'nin ilk teslimatına dahil edilmemelidir.
+
+Bu nedenle paket, tam Second Life/Firestorm viewer eşdeğerliği vaat etmez. Kademeli uyumluluk hedefler:
+
+1. Login / logout / session lifecycle.
+2. Region bilgisi ve avatar konumu.
+3. Basit dünya nesneleri ve GLB tabanlı prototip avatar.
+4. Hareket ve temel senkronizasyon.
+5. Yerel/global sohbet ve arkadaşlık gibi desteklenen işlevler.
+6. Envanter ve kademeli avatar görünümü.
+7. Animasyonlar, etkileşimler, teleport, mağaza ve ekonomi.
+
+## Kullanım
+
+1. ZIP'i çıkar.
+2. `AGENTS.md` dosyasını proje köküne koy veya mevcut kök talimat dosyanla birleştir.
+3. `docs/` klasörünü proje kökünde tut.
+4. ZCode'da önce `prompts/00_ANALIZ_VE_TEKNIK_DOGRULAMA.md` promptunu çalıştır.
+5. Her fazı sırayla ve ayrı bir ZCode görevi olarak çalıştır. Bir fazın kabul kriterleri geçmeden sonraki faza geçme.
+6. ZCode her faz sonunda `templates/PHASE_REPORT_TEMPLATE.md` biçiminde rapor üretmeli.
+
+## ZCode'a verilecek ana talimat
+
+`AGENTS.md` içindeki kuralları uygula. Çalışmaya başlamadan önce mevcut repo yapısını incele. Mevcut çalışan kodu sebepsiz yere yeniden yazma. Her fazda önce plan çıkar, sonra küçük ve test edilebilir adımlarla uygula. Varsayım veya uyumluluk belirsizliğini gizleme; doğrula ve raporla.
+
+## Paket dizini
+
+- `AGENTS.md` — ZCode için kalıcı proje kuralları.
+- `docs/` — Ürün kapsamı, mimari, uyumluluk, güvenlik, UI/UX ve test stratejisi.
+- `prompts/` — Sıralı geliştirme fazları.
+- `templates/` — Faz sonu rapor şablonu.
+- `references/` — Doğrulanması gereken birincil kaynaklar ve teknik bağlantılar.
+
+## Gerçekçi beklenti
+
+Bu çalışma paketinin amacı, ZCode'un projeyi fazlar halinde kurmasına rehberlik etmektir. Promptlar, OpenSimulator'ın tüm protokolünü veya bütün avatar sistemini otomatik olarak tamamlanmış kabul etmez. Çalışan protokol kapsamı, seçilen OpenSimulator sürümü ve kullanılan grid ile gerçek test ortamında doğrulanmalıdır.
