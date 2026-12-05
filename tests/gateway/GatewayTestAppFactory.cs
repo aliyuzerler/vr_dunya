@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using OpenSimGateway.Application.Ports;
 using OpenSimGateway.Application.Sessions;
 using OpenSimGateway.Domain.Sessions;
 
@@ -77,10 +78,44 @@ public sealed class CaptureLoggerProvider : ILoggerProvider
 /// Uçtan uca test fabrikası: Development ortamı + test double'lar.
 /// Gerçek DB gerektiren senaryolar (migration) ayrı çalışır (bkz. MigrationTests).
 /// </summary>
-public sealed class GatewayTestAppFactory : WebApplicationFactory<Program>
+/// <summary>
+/// AÇIKÇA ETİKETLENMİŞ TEST DOUBLE (AGENTS.md §9): WS/REST akış testlerinde gerçek
+/// LibreMetaverse adapter'ının yerine geçer. Gerçek grid davranışının kanıtı
+/// DEĞİLDİR — yalnız oturum durum makinesinin adapter sonuçlarına tepkisini
+/// doğrular. Gerçek grid login/logout: GridLoginIntegrationTests (TEST_GRID_*
+/// tanımlıyken gerçek OpenSimulator'a karşı koşar).
+/// </summary>
+public sealed class FakeOpenSimSessionAdapter : IOpenSimSessionAdapter
+{
+    /// <summary>Sonraki Begin çağrısının döndüreceği sonuç (varsayılan: NotAvailable — grid yok).</summary>
+    public GridConnectionResult NextResult { get; set; } = GridConnectionResult.NotAvailable;
+
+    /// <summary>EndGridConnectionAsync'e gelen oturum kimlikleri (logout çağrıldı mı doğrulaması).</summary>
+    public List<Guid> EndedSessions { get; } = [];
+
+    public Task<GridConnectionResult> BeginGridConnectionAsync(Guid sessionId, Guid appUserId, string openSimGridId, CancellationToken cancellationToken = default)
+        => Task.FromResult(NextResult);
+
+    public Task EndGridConnectionAsync(Guid sessionId, CancellationToken cancellationToken = default)
+    {
+        EndedSessions.Add(sessionId);
+        return Task.CompletedTask;
+    }
+}
+
+public class GatewayTestAppFactory : WebApplicationFactory<Program>
 {
     public InMemorySessionRepository SessionRepository { get; } = new();
     public CaptureLoggerProvider LoggerProvider { get; } = new();
+
+    /// <summary>
+    /// Varsayılan doğru: WS/REST testleri hızlı fake adapter'la koşar (gerçek grid'e
+    /// gitmez). GridLoginIntegrationTests bunu false yapar ve gerçek adapter +
+    /// TEST_GRID_* ortam değişkenlerini kullanır.
+    /// </summary>
+    public bool UseFakeAdapter { get; set; } = true;
+
+    public FakeOpenSimSessionAdapter FakeAdapter { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -93,6 +128,14 @@ public sealed class GatewayTestAppFactory : WebApplicationFactory<Program>
 
             // Tüm logları yakala (redaction testleri).
             services.AddSingleton<ILoggerProvider>(LoggerProvider);
+
+            if (UseFakeAdapter)
+            {
+                // Gerçek LibreMetaverse adapter'ını etiketli fake ile değiştir:
+                // testler gerçek grid login'i denemez (yavaş + ortama bağlı olurdu).
+                services.RemoveAll<IOpenSimSessionAdapter>();
+                services.AddSingleton<IOpenSimSessionAdapter>(FakeAdapter);
+            }
         });
     }
 }

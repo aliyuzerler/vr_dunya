@@ -1,0 +1,66 @@
+Faz 03 login spike — .NET 10.0.15 | login URI: http://127.0.0.1:9000/
+Kullanıcı: Test Bir / test1234
+  [login-olayı] ConnectingToLogin: Logging in as Test Bir...
+  [login-olayı] ConnectingToSim: Connecting to simulator...
+Default console logger initialized
+[Test Bir] Connecting to (127.0.0.1:9000)
+[Test Bir] Sending complete agent movement to 1099511628032000 / 
+[Test Bir] Movement complete in simulator TestDunya
+  [sim-bağlandı] TestDunya
+  [login-olayı] Success: Welcome, Avatar!
+LoginAsync sonucu: True
+Agent: Test Bir | ID: 1d5f67b7-63e8-488f-9b06-3301e244345e
+Sim: TestDunya | Handle: 1099511628032000
+Konum: (128.0, 128.0, 26.1)
+PASS: region bilgisi beklendiği gibi TestDunya
+[Test Bir] Logging out
+[Test Bir] Failed to retrieve simulator features. Status: NotFound
+Skipping LLSD parsing; server returned non-LLSD response from TestDunya (127.0.0.1:9000): ""
+Skipping LLSD parsing; server returned non-LLSD response from TestDunya (127.0.0.1:9000): ""
+Skipping LLSD parsing; server returned non-LLSD response from TestDunya (127.0.0.1:9000): ""
+[Test Bir] Failed to fetch inventory descendants: Failed to parse capability response: Unable to deserialize data: unrecognized format. Preview: 
+   at LibreMetaverse.InventoryManager.PostCapAsync(Uri uri, OSD payload, CancellationToken cancellationToken, IProgress`1 progress)
+   at LibreMetaverse.InventoryManager.RequestFolderContentsAsync(List`1 batch, Uri capabilityUri, Boolean fetchFolders, Boolean fetchItems, InventorySortOrder order, CancellationToken cancellationToken)
+[Test Bir] Failed to fetch inventory descendants: Failed to parse capability response: Unable to deserialize data: unrecognized format. Preview: 
+   at LibreMetaverse.InventoryManager.PostCapAsync(Uri uri, OSD payload, CancellationToken cancellationToken, IProgress`1 progress)
+   at LibreMetaverse.InventoryManager.RequestFolderContentsAsync(List`1 batch, Uri capabilityUri, Boolean fetchFolders, Boolean fetchItems, InventorySortOrder order, CancellationToken cancellationToken)
+[Test Bir] COF wearables fetch returned no results; falling back to LLUDP AgentWearablesRequest
+Skipping LLSD parsing; server returned non-LLSD response from TestDunya (127.0.0.1:9000): ""
+Skipping LLSD parsing; server returned non-LLSD response from TestDunya (127.0.0.1:9000): ""
+Skipping LLSD parsing; server returned non-LLSD response from TestDunya (127.0.0.1:9000): ""
+Skipping LLSD parsing; server returned non-LLSD response from TestDunya (127.0.0.1:9000): ""
+Skipping LLSD parsing; server returned non-LLSD response from TestDunya (127.0.0.1:9000): ""
+Skipping LLSD parsing; server returned non-LLSD response from TestDunya (127.0.0.1:9000): ""
+Skipping LLSD parsing; server returned non-LLSD response from TestDunya (127.0.0.1:9000): ""
+Skipping LLSD parsing; server returned non-LLSD response from TestDunya (127.0.0.1:9000): ""
+[Test Bir] Resending CompleteAgentMovement packet #2, 4013ms have passed
+[Test Bir] Resending RegionHandshakeReply packet #3, 4004ms have passed
+Skipping LLSD parsing; server returned non-LLSD response from TestDunya (127.0.0.1:9000): ""
+Skipping LLSD parsing; server returned non-LLSD response from TestDunya (127.0.0.1:9000): ""
+[Test Bir] Resending AgentThrottle packet #4, 4501ms have passed
+[Test Bir] Resending AgentUpdate packet #6, 4497ms have passed
+[Test Bir] Resending AgentThrottle packet #7, 4489ms have passed
+[Test Bir] Resending EconomyDataRequest packet #8, 4489ms have passed
+[Test Bir] Resending LogoutRequest packet #9, 4481ms have passed
+[Test Bir] Resending AgentWearablesRequest packet #10, 4412ms have passed
+[Test Bir] NetworkManager shutdown initiated for NetworkTimeout due to NetworkTimeout
+[Test Bir] Disconnecting TestDunya (127.0.0.1:9000): timer tasks stopped (2 ms)
+[Test Bir] Caps system for TestDunya (127.0.0.1:9000) is aborting
+[Test Bir] Disconnecting TestDunya (127.0.0.1:9000): capabilities closed (3 ms)
+[Test Bir] Disconnecting TestDunya (127.0.0.1:9000): CloseCircuit sent (3 ms)
+[Test Bir] Disconnecting TestDunya (127.0.0.1:9000): socket closed (4 ms)
+[Test Bir] Shutdown: stopping the packet processors
+[Test Bir] Shutdown: raising Disconnected (NetworkTimeout)
+Texture pipeline shutting down
+  [kopuş] NetworkTimeout
+[Test Bir] Timed out waiting for LLUDP AgentWearablesUpdate
+[Test Bir] Failed to retrieve wearables via any available method, appearance cannot be set
+[Test Bir] Failed to set appearance with exception LibreMetaverse.AppearanceManagerException: Failed to retrieve a list of current agent wearables, appearance cannot be set
+   at LibreMetaverse.AppearanceManager.RequestSetAppearanceAsync(Boolean forceRebake, CancellationToken cancellationToken)
+PASS: login → region bilgisi → logout akışı tamamlandı
+  [yanlış-parola-olayı] ConnectingToLogin: Logging in as Test Bir...
+  [yanlış-parola-olayı] Failed: Could not authenticate your avatar. Please check your username and password, and check the grid if problems persist.
+Yanlış parola LoginAsync sonucu: False (false bekleniyor)
+Ret mesajı: Could not authenticate your avatar. Please check your username and password, and check the grid if problems persist.
+PASS: yanlış parola reddedildi
+SONUÇ: TÜM SENARYOLAR PASS

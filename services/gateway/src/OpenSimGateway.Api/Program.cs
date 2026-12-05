@@ -26,8 +26,27 @@ builder.Services.AddInfrastructure(builder.Configuration);
 // Application: kullanım senaryoları
 builder.Services.AddScoped<SessionService>();
 
-// OpenSimAdapter: Faz 02'de açıkça etiketlenmiş null adapter (Faz 03'te LibreMetaverse)
-builder.Services.AddScoped<IOpenSimSessionAdapter, NullOpenSimSessionAdapter>();
+// OpenSimAdapter: gerçek LibreMetaverse grid adapter'ı (Faz 03 — login/logout).
+// SINGLETON: oturum registry'si (GridClient'lar) süreç ömründe yaşar; WS bağlantıları
+// istek kapsamlarını aşar.
+builder.Services.AddSingleton<IOpenSimSessionAdapter, LibreMetaverseSessionAdapter>();
+
+// Grid bağlantı ayarları ("OpenSim" bölümü — LoginUri boşken adapter dürüstçe
+// NotAvailable döner; grid yapılandırılmadan sahte bağlantı üretilemez).
+builder.Services
+    .AddOptions<OpenSimAdapterOptions>()
+    .BindConfiguration(OpenSimAdapterOptions.SectionName)
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+
+// OpenSim hesap eşlemesi (server-side mapping; docs/02). Development: DevAuth
+// yapılandırmasındaki bağlı hesaplar; üretim: hesap bağlama akışı Faz 05+ (o zamana
+// kadar boş depo — dürüst "bağlı hesap yok").
+builder.Services.AddSingleton<IOpenSimCredentialStore, EmptyOpenSimCredentialStore>();
+if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddSingleton<IOpenSimCredentialStore, ConfigOpenSimCredentialStore>();
+}
 
 // Dev auth YALNIZCA Development'ta kayıtlıdır — üretimde IDevUserStore hiç çözülemez
 // ("Gateway prod ortamında Development auth kullanamaz" kabulü).
@@ -137,11 +156,17 @@ var gatewayOptions = app.Services
     .GetRequiredService<IOptions<GatewayOptions>>()
     .Value;
 
+// Grid login URI değeri loglanmaz (AGENTS.md §5: geçici oturum verisi);
+// yalnızca yapılandırılmış olup olmadığı bildirilir.
+var openSimOptions = app.Services
+    .GetRequiredService<IOptions<OpenSimAdapterOptions>>()
+    .Value;
+
 app.Logger.LogInformation(
-    "Gateway başlatılıyor: {ApiName} | Ortam: {Environment} | GridLoginUri: {GridLoginUri}",
+    "Gateway başlatılıyor: {ApiName} | Ortam: {Environment} | Grid: {GridDurumu}",
     gatewayOptions.ApiName,
     app.Environment.EnvironmentName,
-    string.IsNullOrEmpty(gatewayOptions.GridLoginUri) ? "(tanımsız — Faz 03)" : "(yapılandırılmış)");
+    string.IsNullOrWhiteSpace(openSimOptions.LoginUri) ? "yapılandırılmamış (oturumlar AwaitingGrid'te kalır)" : "yapılandırılmış (gerçek login etkin)");
 
 // ── Uçlar ───────────────────────────────────────────────────────────────────
 app.MapGet("/", () => Results.Ok(new

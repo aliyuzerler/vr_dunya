@@ -5,13 +5,15 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using OpenSimGateway.Api.Options;
+using OpenSimGateway.OpenSimAdapter;
 using Xunit;
 
 namespace OpenSimGateway.Tests;
 
 /// <summary>
 /// Options validation: DataAnnotations kuralları ve ValidateOnStart davranışı
-/// (prompts/01_MONOREPO_TEMELI.md Görev 3 — options validation).
+/// (prompts/01_MONOREPO_TEMELI.md Görev 3 — options validation). Faz 03: grid
+/// bağlantı ayarları "OpenSim" bölümüne taşındı (OpenSimAdapterOptions).
 /// </summary>
 public sealed class GatewayOptionsTests
 {
@@ -27,20 +29,46 @@ public sealed class GatewayOptionsTests
         Assert.True(valid, string.Join("; ", results.Select(r => r.ErrorMessage)));
     }
 
+    [Fact]
+    public void Gecerli_Grid_Ayarlari_Dogrulamadan_Gecer()
+    {
+        var options = new OpenSimAdapterOptions(); // varsayılanlar (LoginUri boş olabilir)
+
+        var results = new List<ValidationResult>();
+        var valid = Validator.TryValidateObject(
+            options, new ValidationContext(options), results, validateAllProperties: true);
+
+        Assert.True(valid, string.Join("; ", results.Select(r => r.ErrorMessage)));
+    }
+
     [Theory]
     [InlineData(0)]      // alt sınırın altı
     [InlineData(-5)]     // negatif
-    [InlineData(100_001)] // üst sınırın üstü
-    public void Gecersiz_Oturum_Siniri_Rede_Dilir(int maxSessions)
+    [InlineData(10_001)] // üst sınırın üstü
+    public void Gecersiz_Grid_Oturum_Siniri_Rede_Dilir(int maxGridSessions)
     {
-        var options = new GatewayOptions { MaxConcurrentSessions = maxSessions };
+        var options = new OpenSimAdapterOptions { MaxConcurrentGridSessions = maxGridSessions };
 
         var results = new List<ValidationResult>();
         var valid = Validator.TryValidateObject(
             options, new ValidationContext(options), results, validateAllProperties: true);
 
         Assert.False(valid);
-        Assert.Contains(results, r => r.MemberNames.Contains(nameof(GatewayOptions.MaxConcurrentSessions)));
+        Assert.Contains(results, r => r.MemberNames.Contains(nameof(OpenSimAdapterOptions.MaxConcurrentGridSessions)));
+    }
+
+    [Theory]
+    [InlineData(4)]   // alt sınırın altı
+    [InlineData(61)]  // üst sınırın üstü
+    public void Gecersiz_Login_Zamanasimi_Rede_Dilir(int loginTimeoutSeconds)
+    {
+        var options = new OpenSimAdapterOptions { LoginTimeoutSeconds = loginTimeoutSeconds };
+
+        var results = new List<ValidationResult>();
+        var valid = Validator.TryValidateObject(
+            options, new ValidationContext(options), results, validateAllProperties: true);
+
+        Assert.False(valid);
     }
 
     [Fact]
@@ -58,11 +86,11 @@ public sealed class GatewayOptionsTests
     [Fact]
     public void Hatali_Yapilandirma_Uygulamayi_Baslatmayi_Engelle_Dir()
     {
-        // Geçersiz Gateway__MaxConcurrentSessions ile açılışta OptionsValidationException beklenir
+        // Geçersiz OpenSim:MaxConcurrentGridSessions ile açılışta OptionsValidationException beklenir
         var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseSetting(WebHostDefaults.EnvironmentKey, "Development");
-            b.UseSetting("Gateway:MaxConcurrentSessions", "0");
+            b.UseSetting("OpenSim:MaxConcurrentGridSessions", "0");
         });
 
         Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
@@ -74,14 +102,17 @@ public sealed class GatewayOptionsTests
         var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseSetting(WebHostDefaults.EnvironmentKey, "Development");
-            b.UseSetting("Gateway:MaxConcurrentSessions", "7");
+            b.UseSetting("OpenSim:MaxConcurrentGridSessions", "7");
+            b.UseSetting("OpenSim:LoginUri", "http://127.0.0.1:9000/");
             b.UseSetting("Gateway:SessionIdleTimeoutSeconds", "60");
         });
         using var _ = factory;
 
-        var options = factory.Services.GetRequiredService<IOptions<GatewayOptions>>().Value;
+        var gateway = factory.Services.GetRequiredService<IOptions<GatewayOptions>>().Value;
+        var openSim = factory.Services.GetRequiredService<IOptions<OpenSimAdapterOptions>>().Value;
 
-        Assert.Equal(7, options.MaxConcurrentSessions);
-        Assert.Equal(60, options.SessionIdleTimeoutSeconds);
+        Assert.Equal(60, gateway.SessionIdleTimeoutSeconds);
+        Assert.Equal(7, openSim.MaxConcurrentGridSessions);
+        Assert.Equal("http://127.0.0.1:9000/", openSim.LoginUri);
     }
 }

@@ -3,6 +3,10 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>OpenSimGateway.OpenSimAdapter</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- InvariantGlobalization KULLANILMAZ: LibreMetaverse.Utils "en-us" kültürü ister
+         (Faz 00 spike bulgusu; TECH_STACK_DECISION.md D11). -->
   </PropertyGroup>
 
   <ItemGroup>
@@ -10,10 +14,15 @@
     <ProjectReference Include="..\OpenSimGateway.Domain\OpenSimGateway.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- LibreMetaverse 3.5.0: OpenSimulator viewer protokolü (login + LLUDP + caps).
+         net10.0 hedefi Faz 00 spike'ıyla kanıtlandı; sürüm Directory.Packages.props'ta. -->
+    <PackageReference Include="LibreMetaverse" />
+  </ItemGroup>
+
   <!--
     OpenSimAdapter katmanı: OpenSimulator viewer-protokol (LibreMetaverse) entegrasyonunun
-    yaşam alanı. Faz 02'de yalnız NullOpenSimSessionAdapter vardır (grid bağlantısı yok —
-    Faz 03'te LibreMetaverse adapter'ı gelir). AGENTS.md §9: mock açıkça etiketlenir.
+    yaşam alanı (Faz 03: login/logout). AGENTS.md §9: mock/gerçek ayrımı net etiketlenir.
   -->
 
 </Project>

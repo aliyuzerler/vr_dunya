@@ -6,8 +6,9 @@ OpenSimulator tabanlı sosyal sanal dünya istemcisi: React Native mobil uygulam
 
 - **Faz 00 tamamlandı (2026-12-05, PASS)** — teknik doğrulama ve kararlar: `docs/phase-reports/PHASE-00.md`, karar kayıtları: `docs/decisions/`. Özet: LibreMetaverse 3.5.0 ailesi .NET 10 spike'ında doğrulandı (prim → GLB hattı çalışıyor); 3D renderer kararı Faz 06 ölçümüne ertelendi (`@react-three/native` npm'de yayında değil — bkz. `references/KAYNAKLAR.md` düzeltme notu); test grid bilgisi `docs/decisions/OPEN_SIM_TEST_PROFILE.md` içinde hâlâ TBD.
 - **Faz 01 tamamlandı (2026-12-05, PASS)** — monorepo iskeleti çalışır durumda: sözleşmeler (8/8 test), mobil (lint+typecheck+format temiz), gateway (13/13 test). Rapor: `docs/phase-reports/PHASE-01.md`.
-- **Faz 02 tamamlandı (2026-12-05, PASS)** — gateway omurgası: 5 katmanlı çözüm (Api/Application/Domain/Infrastructure/OpenSimAdapter), JWT doğrulaması + Development-only dev auth, oturum domain modeli + PostgreSQL migration (`gateway.sessions`), WS iskeleti (`/ws` + `session.state`), rate limiting (auth/api/ws), health/readiness. Gateway 33/33, sözleşmeler 11/11 test. Rapor: `docs/phase-reports/PHASE-02.md`.
-- Sıradaki faz: **Faz 03 — OpenSim adapter (LibreMetaverse)** (`prompts/03_...`; test grid bilgisi `docs/decisions/OPEN_SIM_TEST_PROFILE.md` çözülmeli).
+- **Faz 03 tamamlandı (2026-12-05, PASS)** — gerçek OpenSimulator bağlantısı: LibreMetaverse 3.5.0 grid adapter'ı (`LibreMetaverseSessionAdapter`: login/logout, oturum registry'si, üst sınır), sunucu tarafı hesap eşlemesi (`IOpenSimCredentialStore`), gerçek grid **sandbox'ta kuruldu ve doğrulandı** (OpenSimulator 0.9.3.0 standalone, `scripts/dev/opensim-setup.sh` — sudo'suz .NET 8 runtime + libgdiplus), oturum durum makinesi tamamlandı (Active/Failed/AwaitingGrid geçişleri), gerçek grid entegrasyon testleri (env-gated) + redaksiyon güvencesi. Gateway 43/43 test (gerçek grid + gerçek PostgreSQL dahil). Rapor: `docs/phase-reports/PHASE-03.md`.
+- Faz 02: gateway omurgası (5 katman, JWT, `gateway.sessions` migration, WS iskeleti, rate limit, health) — `docs/phase-reports/PHASE-02.md`.
+- Sıradaki faz: **Faz 04 — WebSocket event bridge** (normalleştirilmiş olaylar + komut sözleşmeleri).
 
 ## Depo yapısı
 

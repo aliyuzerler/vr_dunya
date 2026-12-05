@@ -85,16 +85,50 @@ public sealed class AppSession
         LastActivityAt = now;
     }
 
-    /// <summary>Grid bağlantısı sonucunu işle (Faz 02'de NullAdapter yalnız başarısız bildirir).</summary>
+    /// <summary>
+    /// Grid bağlantısı başarılı: oturum aktif (Faz 03 — LibreMetaverse login sonucu).
+    /// Agent kimliği yalnız domain'de tutulur; public DTO'ya girmez.
+    /// </summary>
+    public void MarkGridConnectionSucceeded(string? openSimAgentId, DateTimeOffset now)
+    {
+        if (Status != SessionStatus.AwaitingGrid)
+        {
+            return;
+        }
+        Status = SessionStatus.Active;
+        ReconnectState = ReconnectState.None;
+        OpenSimAgentId = openSimAgentId;
+        LastActivityAt = now;
+    }
+
+    /// <summary>
+    /// Grid bağlantısı kurulamadı ama oturum kurtarılabilir: oturum grid bekleme
+    /// durumunda kalır (grid yapılandırılmamış / geçici ağ koşulu / eşzamanlı oturum
+    /// üst sınırı dolu — istemci daha sonra yeniden deneyebilir).
+    /// </summary>
     public void MarkGridConnectionFailed(DateTimeOffset now)
     {
         if (Status != SessionStatus.AwaitingGrid)
         {
             return;
         }
-        // Grid entegrasyonu Faz 03'e kadar yok; oturum bekleme durumunda kalır
-        // (Failed değil — başarısızlık iddiası yok, sadece henüz bağlanılamıyor).
+        // Bu oturum için "başarısızlık" iddiası yok; bağlantı kurulamadı ve bekleme sürüyor.
         ReconnectState = ReconnectState.Pending;
+        LastActivityAt = now;
+    }
+
+    /// <summary>
+    /// Grid oturumu REDDEDİLDİ (grid kimlik bilgileri kabul edilmedi gibi kurtarılamayan
+    /// neden) — oturum kullanılamaz (Faz 03). Aynı bilgilerle yeniden deneme anlamsızdır.
+    /// </summary>
+    public void MarkGridConnectionRejected(DateTimeOffset now)
+    {
+        if (Status != SessionStatus.AwaitingGrid)
+        {
+            return;
+        }
+        Status = SessionStatus.Failed;
+        ReconnectState = ReconnectState.Aborted;
         LastActivityAt = now;
     }
 

@@ -16,22 +16,11 @@ public sealed class GatewayOptions
     [MaxLength(64)]
     public string ApiName { get; init; } = "OpenSimGateway";
 
-    /// <summary>
-    /// Eşzamanlı LibreMetaverse agent oturumu üst sınırı (Faz 03'te kullanılacak;
-    /// ağır oturum kaynakları için erken sınır — docs/02 "Gateway darboğazı" riski).
-    /// </summary>
-    [Range(1, 10_000)]
-    public int MaxConcurrentSessions { get; init; } = 100;
-
     /// <summary>Boşta kalan app oturumunun kapatılma süresi (saniye).</summary>
     [Range(15, 86_400)]
     public int SessionIdleTimeoutSeconds { get; init; } = 900;
 
-    /// <summary>
-    /// OpenSimulator login URI'si. Faz 01'de boştur; gerçek değer Faz 03'te
-    /// test gridi belirlenince doldurulacak (docs/decisions/OPEN_SIM_TEST_PROFILE.md — TBD).
-    /// Boşken gateway yalnız iskelet uçları sunar; login akışı devre dışıdır.
-    /// </summary>
-    [MaxLength(256)]
-    public string GridLoginUri { get; init; } = string.Empty;
+    // Not (Faz 03): GridLoginUri ve MaxConcurrentSessions "OpenSim" bölümüne taşındı
+    // (OpenSimAdapter.OpenSimAdapterOptions) — grid bağlantısı adapter'ın kendi
+    /// yapılandırma alanıdır; katman sınırı (Api → adapter) gereği.
 }

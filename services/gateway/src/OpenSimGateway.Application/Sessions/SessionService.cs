@@ -14,17 +14,33 @@ public sealed class SessionService(
     IOpenSimSessionAdapter openSimAdapter,
     ILogger<SessionService> logger)
 {
-    /// <summary>Yeni oturum açar: domain kaydı + adapter'a grid bağlantı isteği.</summary>
+    /// <summary>
+    /// Yeni oturum açar: domain kaydı + adapter'a grid bağlantısı isteği.
+    /// Faz 03: gerçek adapter grid'e login olur; sonuç oturum durum makinesine
+    /// işlenir (Connected → Active, Rejected → Failed, diğerleri → AwaitingGrid).
+    /// </summary>
     public async Task<AppSession> OpenSessionAsync(Guid appUserId, string openSimGridId, CancellationToken cancellationToken = default)
     {
         var session = AppSession.Start(appUserId, openSimGridId, DateTimeOffset.UtcNow);
 
-        // Adapter'a grid bağlantısı bildirilir (Faz 02'de daima NotAvailable döner —
-        // Null adapter açıkça etiketlidir; gerçek bağlantı Faz 03'te gelir).
-        var outcome = await openSimAdapter.BeginGridConnectionAsync(session.Id, openSimGridId, cancellationToken);
-        if (outcome is GridConnectionOutcome.NotAvailable)
+        // Adapter'a grid bağlantısı bildirilir (Faz 03: LibreMetaverse login).
+        // Grid kimlik bilgileri adapter'ın kendi deposundan çözülür; istemciden alınmaz.
+        var result = await openSimAdapter.BeginGridConnectionAsync(session.Id, appUserId, openSimGridId, cancellationToken);
+        switch (result.Outcome)
         {
-            session.MarkGridConnectionFailed(DateTimeOffset.UtcNow);
+            case GridConnectionOutcome.Connected:
+                session.MarkGridConnectionSucceeded(result.AgentId, DateTimeOffset.UtcNow);
+                break;
+            case GridConnectionOutcome.Rejected:
+                session.MarkGridConnectionRejected(DateTimeOffset.UtcNow);
+                break;
+            case GridConnectionOutcome.NotAvailable:
+            case GridConnectionOutcome.TemporarilyFailed:
+            case GridConnectionOutcome.LimitReached:
+                session.MarkGridConnectionFailed(DateTimeOffset.UtcNow);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(result.Outcome), result.Outcome, "Bilinmeyen grid bağlantı sonucu.");
         }
 
         await repository.AddAsync(session, cancellationToken);
@@ -32,7 +48,7 @@ public sealed class SessionService(
 
         logger.LogInformation(
             "Oturum açıldı: SessionId: {SessionId} | AppUserId: {AppUserId} | Grid: {GridId} | Sonuç: {Outcome}",
-            session.Id, appUserId, openSimGridId, outcome);
+            session.Id, appUserId, openSimGridId, result.Outcome);
         return session;
     }
 
@@ -59,13 +75,29 @@ public sealed class SessionService(
         return sessions.Select(AppSessionDto.From).ToList();
     }
 
-    /// <summary>Oturumu kapatır (WS bağlantısı düştüğünde çağrılır).</summary>
+    /// <summary>
+    /// Oturumu kapatır (WS bağlantısı düştüğünde çağrılır): önce grid oturumu
+    /// düzgünce kapatılır (LibreMetaverse logout — docs/03 "Logout / session
+    /// cleanup" P0), sonra oturum kaydı Closed yapılır. Logout başarısız olsa
+    /// bile oturum kapanır; hata yutulmaz, uyarıyla loglanır.
+    /// </summary>
     public async Task CloseSessionAsync(Guid sessionId, Guid ownerAppUserId, CancellationToken cancellationToken = default)
     {
         var session = await repository.FindForOwnerAsync(sessionId, ownerAppUserId, cancellationToken);
         if (session is null)
         {
             return; // idempotent: olmayan/yetkisiz oturum için sessizce çık
+        }
+
+        try
+        {
+            await openSimAdapter.EndGridConnectionAsync(sessionId, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            // Grid logout'u başarısız olsa da app oturumu kapatılır; grid tarafındaki
+            // kopuşu OpenSim kendi oturum zaman aşımıyla temizler (Faz 04'te izlenir).
+            logger.LogWarning(ex, "Grid oturumu kapatılırken hata: SessionId: {SessionId}", sessionId);
         }
 
         session.Close(DateTimeOffset.UtcNow);

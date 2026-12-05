@@ -45,9 +45,10 @@ public sealed class WebSocketTests(ITestOutputHelper output)
         Assert.False(string.IsNullOrWhiteSpace(eventId));
         Assert.True(DateTimeOffset.TryParse(firstEvent.GetProperty("occurredAt").GetString(), out _));
 
-        // Faz 02'de grid bağlantısı yok (NullAdapter): oturum AwaitingGrid'te açılır ve
-        // grid bağlantısı beklendiğinden reconnectState "Pending"dir. Faz 03'te gerçek
-        // adapter'la Active + None beklenir.
+        // Varsayılan test ortamında grid bağlantısı yok (fake adapter NotAvailable
+        // döner — etiketli test double): oturum AwaitingGrid'te açılır ve grid
+        // bağlantısı beklendiğinden reconnectState "Pending"dir. Gerçek grid'te
+        // Active + None beklenir (GridLoginIntegrationTests + GridSessionFlowTests).
         var payload = firstEvent.GetProperty("payload");
         Assert.Equal("AwaitingGrid", payload.GetProperty("status").GetString());
         Assert.Equal("Pending", payload.GetProperty("reconnectState").GetString());

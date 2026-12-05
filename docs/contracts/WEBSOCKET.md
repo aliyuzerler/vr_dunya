@@ -1,11 +1,11 @@
 # WebSocket Sözleşmesi — v1
 
-Faz 02 iskeleti: kimlik doğrulamalı handshake, oturum yaşam döngüsü ve `session.state` olayı. **OpenSimulator olay akışı (avatar hareketi, sohbet, teleport…) Faz 04'te eklenir**; bu belge Faz 02'de gerçek olarak çalışan kısmı tanımlar.
+Faz 02 iskeleti + Faz 03 gerçek grid bağlantısı: kimlik doğrulamalı handshake, oturum yaşam döngüsü, `session.state` olayı ve **gerçek OpenSimulator login/logout** (LibreMetaverse adapter). **OpenSimulator olay akışı (avatar hareketi, sohbet, teleport…) Faz 04'te eklenir**; bu belge Faz 03'te gerçek olarak çalışan kısmı tanımlar.
 
 ## Bağlantı
 
 - **Adres**: `GET /ws` (HTTP 1.1 Upgrade). `Authorization: Bearer <JWT>` başlığı zorunludur (mobil React Native WebSocket istemcisi özel başlık destekler; tarayıcı istemcilerinde ileride `?access_token=` sorgu parametresi değerlendirilebilir — karar Faz 05).
-- İsteğe bağlı sorgu parametresi: `?grid=<grid-kimliği>` (yoksa `default`; gerçek grid kayıt defteri Faz 03'te gelir, en fazla 128 karakter).
+- İsteğe bağlı sorgu parametresi: `?grid=<grid-kimliği>` (yoksa `default`; Faz 03 kısıtı: tek varsayılan grid — `OpenSim:LoginUri`'de yapılandırılan. Başka grid kimliği `AwaitingGrid` ile sonuçlanır; çoklu grid kayıt defteri Faz 04+).
 - **Reddetme biçimleri**:
   - Token yok/geçersiz → `401` (yükseltme yok)
   - Kullanıcı başına 2 eşzamanlı bağlantı aşılmışsa → `429` + `RATE_LIMITED` hata zarfı
@@ -32,14 +32,17 @@ Bağlantı kurulunca gateway bir **oturum** açar (domain: `AppSession`; kalıc�
 
 - Zarf sözleşmesi (tek kaynak): `packages/contracts/schemas/v1/event-envelope.schema.json`; `session.state` payload sözleşmesi: `schemas/v1/events/session-state.schema.json`.
 - `eventId` UUID v4'tür; istemci tekilleştirme (deduplication) için kullanır.
-- **Faz 02 gerçeği**: grid bağlantısı henüz yoktur (OpenSimAdapter katmanı Faz 03'te LibreMetaverse ile dolacak). Bu yüzden açılışta `status: "AwaitingGrid"` ve `reconnectState: "Pending"` gönderilir — sahte bir "bağlandı" durumu **üretilmez**.
+- **Faz 03 gerçeği**: WS açılışında sunucu GERÇEK grid login'i yapar (LibreMetaverse; kimlik bilgileri sunucu tarafından eşlenir — `IOpenSimCredentialStore`; istemciden ASLA alınmaz). Login süresi WS handshake'i bloklar (`OpenSim:LoginTimeoutSeconds`, varsayılan 15 sn; Faz 04'te olay bazlı akışa döner). Sonuçlara göre ilk olay:
+  - login başarılı → `status: "Active"`, `reconnectState: "None"` (gerçek agent oturumu açılır; kanıt: `GridLoginIntegrationTests`)
+  - grid reddetti (ör. yanlış hesap) → `status: "Failed"`, `reconnectState: "Aborted"`
+  - grid yapılandırılmamış / geçici ağ koşulu / eşzamanlı oturum sınırı → `status: "AwaitingGrid"`, `reconnectState: "Pending"` (sahte "bağlandı" üretilmez)
 
 ### Oturum durum makinesi (Domain: `SessionStatus`)
 
 | Durum | Anlam |
 |---|---|
-| `AwaitingGrid` | Oturum açıldı; grid bağlantısı bekleniyor (Faz 02'de kalıcı durum) |
-| `ConnectingGrid` | Grid login süreci sürüyor (Faz 03) |
+| `AwaitingGrid` | Oturum açıldı; grid bağlantısı bekleniyor (grid yapılandırılmamış/geçici koşul/oturum sınırı dolu) |
+| `ConnectingGrid` | Grid login süreci sürüyor (Faz 03'te login senkron bloklar; bu ara durum kalıcılaşmaz, Faz 04'te gözlemlenebilir olur) |
 | `Active` | Grid bağlantısı ve olay akışı açık (Faz 03+) |
 | `Closed` | Oturum kapandı (istemci/sunucu) |
 | `Failed` | Kurtarılamayan hata |
@@ -55,7 +58,7 @@ Bağlantı kurulunca gateway bir **oturum** açar (domain: `AppSession`; kalıc�
 
 ## Bağlantı kapanışı ve boşta kalma
 
-- İstemci Close çerçevesi gönderirse sunucu düzgünce kapatır.
+- İstemci Close çerçevesi gönderirse sunucu önce GERÇEK grid logout'unu yapar (LibreMetaverse `LogoutAsync`), sonra oturumu kapatır. Grid logout'u hata verse bile oturum kapanır (hata yutulmaz, uyarıyla loglanır).
 - `Gateway:SessionIdleTimeoutSeconds` (varsayılan 900 sn) boyunca mesaj gelmezse sunucu bağlantıyı kapatır.
 - Bağlantı hangi yolla düşerse düşsün sunucu oturumu `Closed` yapar (idempotent) — `GET /api/v1/sessions/{id}` üzerinden doğrulanabilir.
 

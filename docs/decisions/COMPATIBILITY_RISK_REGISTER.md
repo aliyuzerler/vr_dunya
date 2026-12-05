@@ -21,7 +21,7 @@ Bu akışlar LibreMetaverse tarafında yürütülecektir (AGENTS.md §5: ikinci 
 
 | ID | Risk | Olasılık | Etki | Skor | Kanıt (2026-12-05) | Azaltma |
 |---|---|---|---|---|---|---|
-| R1 | Test grid bilgisi yok (sürüm, modüller, cap'ler, hesaplar) — gerçek entegrasyon testleri başlayamaz | 3 | 3 | **9** | OPEN_SIM_TEST_PROFILE.md tümü TBD; kullanıcıdan bilgi gelmedi | Faz 03'ten önce profili doldur; geçici çözüm: yerel OpenSimulator standalone (profil §5); `FakeGridClient` ile birim testleri ayrı etiketli yürütülür |
+| R1 | Test grid bilgisi yok (sürüm, modüller, cap'ler, hesaplar) — gerçek entegrasyon testleri başlayamaz | 2 | 3 | **6** (azaltıldı) | Faz 03: YEREL grid kuruldu + doğrulandı (OPEN_SIM_TEST_PROFILE.md; opensim-setup.sh; GridLoginIntegrationTests 2/2 gerçek). Uzak grid hâlâ TBD | Yerel grid gerçek protokol kanıtını sağlar; uzak grid profili kullanıcıdan beklenir (cap seti `show caps list` Faz 04'te kayda alınır) |
 | R2 | iOS build bu sandbox'ta yapılamaz (macOS/Xcode yok) | 3 | 2 | 6 | RN resmi: "iOS için native kodlu proje derlemek Mac gerektirir"; sandbox Linux | iOS build'i macOS runner/CI veya kullanıcı makinesine planla; Android ana platform (docs/01); iOS metrikleri `not-tested` işaretlenerek raporlanır |
 | R3 | `expo-gl` + `@react-three/fiber` yolunun new-arch-only RN (0.82+) üzerindeki uyumu doğrulanmadı | 2 | 3 | 6 | R3F peerDeps `react-native >=0.78` + `expo-gl >=11` (npm) — ama new-arch-only 0.82+ gerçek cihaz kanıtı yok | Faz 06 spike P0 maddesi; ölçüm yapılmadan karar verilmez; alternatif aday B hazır |
 | R4 | `react-native-filament` bakım temposu (~6 ay sessizlik) | 2 | 2 | 4 | npm/son sürüm 2026-05-27; repo push 2026-05-27 | Faz 06'da repo aktivitesi yeniden kontrol edilir; fork kendimizde tutulabilir (MIT); karar rubriğinde aktivite kriteri var |
@@ -42,10 +42,10 @@ docs/03_OPENSIM_UYUMLULUK.md'deki alanlar için başlangıç değerleri — ger�
 
 | Alan | Durum (Faz 00) | Kanıt/not |
 |---|---|---|
-| Authentication / login | not-tested | API yüzeyi derlendi (spike); gerçek grid davranışı Faz 03 |
-| Logout / session cleanup | not-tested | API mevcut (`Logout`, `LogoutAsync`); Faz 03 |
-| Region info | not-tested | `CurrentSim` API'si doğrulandı; veri Faz 03 |
-| Agent position/rotation | not-tested | `Self.SimPosition` spike'ta erişildi; akış Faz 03 |
+| Authentication / login | **supported** (yerel 0.9.3.0 standalone; uzak grid not-tested) | Faz 03: gerçek login + yanlış parola reddi kanıtlandı (spike_output.txt; GridLoginIntegrationTests; Redaksiyon testi) |
+| Logout / session cleanup | **supported** (yerel 0.9.3.0) | Faz 03: WS kapanışında gerçek LogoutAsync; oturum Closed; entegrasyon testi kanıtı |
+| Region info | **supported** (yerel 0.9.3.0) | Faz 03 spike: Sim=TestDunya, handle=1099511628032000, konum (128,128,26.1) |
+| Agent position/rotation | **partial** (login anı okundu; sürekli akış Faz 04+) | Faz 03 spike: `Self.RelativePosition` okundu; olay akışı WS köprüsü Faz 04 |
 | Basic primitive updates | not-tested (offline kısmı: **supported kanıtı**) | `Objects.ObjectUpdate` API'si mevcut; prim→GLB offline hattı ÇALIŞIYOR (spike) |
 | Chat | not-tested | `Self.Chat` / `ChatFromSimulator` imzaları derlendi; round-trip Faz 09 (grid şart) |
 | Avatar presence | not-supported (MVP'de GLB placeholder) | docs/03 kararı; appearance riski R8 |
@@ -56,6 +56,13 @@ docs/03_OPENSIM_UYUMLULUK.md'deki alanlar için başlangıç değerleri — ger�
 | Teleport / region crossing | not-tested | `TeleportAsync` imzaları derlendi; Faz 12 |
 | Voice | unsupported (MVP dışı) | docs/03 P4; LibreMetaverse.Voice.WebRTC paketi mevcut (README) — ileride ayrı değerlendirilir |
 | Hypergrid | unsupported (MVP dışı) | docs/03 P4 |
+
+## Faz 03 ek bulguları (2026-12-05, kanıtlı)
+
+1. **LibreMetaverse 3.5.0'da `FakeGridClient`/`AddGridClient` YOK** (yansımayla doğrulandı; `IGridClient` VAR). QUICK_REFERENCE'taki test ikamesi iddiası pakette karşılıksız — test seam'i kendi port'umuzdur (`IOpenSimSessionAdapter` + `FakeOpenSimSessionAdapter`, etiketli) + env-gated gerçek grid testleri.
+2. **LoginStatus auth'e özgü kod içermez** (`Failed = -1` tek olumsuz değer): login reddi ile geçici ağ hatası, adapter'da istisna tipine göre ayrıştırılır (LoginAsync false → Rejected; Socket/Http/Timeout → TemporarilyFailed). Kesin ayrım Faz 04'te login yanıt verisiyle gözden geçirilir.
+3. **OpenSim 0.9.3.0 taze DB'de eşzamanlı SQLite migration yarışması** ("no such table: users" — OpenSim'in kendi mesajı ilk açılışta yok sayılabilir der; ikinci açılış temiz). Kurulum betiği iki aşamalı açılışla idare eder (opensim-setup.sh).
+4. **Interactive console TTY ister** (`Console.KeyAvailable`); otomasyonda `-console=basic` + FIFO kullanılır (opensim-setup.sh). Estate sihirbazı varsayılanlarla (Test User / test) açılışta yanıtlanır.
 
 ## İzleme
 

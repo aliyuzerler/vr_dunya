@@ -1,6 +1,6 @@
 # OpenSimGateway
 
-Mobil istemciyi OpenSimulator'a bağlayan ASP.NET Core (.NET 10 LTS) backend gateway servisi. Faz 02 itibarıyla **katmanlı tek servis** (mikroservis yok):
+Mobil istemciyi OpenSimulator'a bağlayan ASP.NET Core (.NET 10 LTS) backend gateway servisi. Katmanlı tek servis (mikroservis yok). **Faz 03: gerçek grid bağlantısı etkin** — LibreMetaverse 3.5.0 ile login/logout (aşağıda "Gerçek grid").
 
 ```
 src/
@@ -8,8 +8,8 @@ src/
   OpenSimGateway.Application/     Use-case'ler, portlar (arayüzler), public DTO'lar
   OpenSimGateway.Domain/          Oturum domain modeli (AppSession, durum makineleri)
   OpenSimGateway.Infrastructure/  EF Core/PostgreSQL, repository'ler, JWT, dev kullanıcı deposu
-  OpenSimGateway.OpenSimAdapter/  OpenSimulator adaptör katmanı (Faz 02: NullOpenSimSessionAdapter
-                                  — grid bağlantısı yok; Faz 03'te LibreMetaverse gelir)
+  OpenSimGateway.OpenSimAdapter/  OpenSimulator adaptör katmanı (Faz 03: LibreMetaverseSessionAdapter
+                                  — gerçek login/logout; ayarlar "OpenSim" bölümü)
 ```
 
 Bağımlılık yönü: Api → (Application, Domain, Infrastructure, OpenSimAdapter); Infrastructure/OpenSimAdapter → Application/Domain. Infrastructure asla Api'yi bilmez.
@@ -24,11 +24,32 @@ dotnet run --project services/gateway/src/OpenSimGateway.Api
 ## Test
 
 ```bash
-dotnet test tests/gateway                       # sandbox: 33 test (DB entegrasyonları SKIP ile raporlanır)
-TEST_DATABASE_URL='Host=…' dotnet test tests/gateway   # gerçek PostgreSQL varsa migration up/down + readiness da test edilir
+dotnet test tests/gateway                                # 43 test (DB/grid entegrasyonları SKIP ile raporlanır)
+TEST_DATABASE_URL='Host=…' dotnet test tests/gateway      # gerçek PostgreSQL: migration up/down + readiness
+TEST_GRID_LOGIN_URI='http://127.0.0.1:9000/' TEST_GRID_FIRST='Test' TEST_GRID_LAST='Bir' \
+  TEST_GRID_PASSWORD='test1234' dotnet test tests/gateway --filter GridLoginIntegration   # GERÇEK grid login/logout + redaksiyon
 ```
 
-Test double politikası: uçtan uca WS/REST testleri bellek-içi `InMemorySessionRepository` kullanır (açıkça etiketlidir); **gerçek** EF/PostgreSQL yolu `MigrationTests` + CI postgres service ile doğrulanır (AGENTS.md §9).
+Test double politikası: uçtan uca WS/REST testleri bellek-içi `InMemorySessionRepository` + etiketli `FakeOpenSimSessionAdapter` kullanır (gerçek davranış iddiası taşımaz); **gerçek** EF/PostgreSQL yolu `MigrationTests` + CI postgres service, **gerçek grid** yolu `GridLoginIntegrationTests` ile doğrulanır (AGENTS.md §9 mock/gerçek ayrımı).
+
+## Gerçek grid bağlantısı (Faz 03)
+
+WS açılışında gateway, kullanıcının **sunucu tarafında eşlenmiş** OpenSim hesabıyla gerçek login yapar
+(LibreMetaverse 3.5.0; kimlik bilgileri istemciden ASLA alınmaz — `IOpenSimCredentialStore`).
+Sonuç ilk `session.state` olayına yansır: `Active/None` (başarılı), `Failed/Aborted` (grid reddi),
+`AwaitingGrid/Pending` (yapılandırma yok / geçici koşul / oturum sınırı). WS kapanışında gerçek
+grid logout'u yapılır.
+
+```bash
+# 1) Yerel OpenSimulator 0.9.3.0 standalone (idempotent; Linux, sudo'suz):
+bash scripts/dev/opensim-setup.sh          # kurulum + başlatma (login: http://127.0.0.1:9000/)
+# 2) Gateway (Development): appsettings.Development.json → OpenSim:LoginUri hazır
+dotnet run --project services/gateway/src/OpenSimGateway.Api
+```
+
+Ayarlar ("OpenSim" bölümü): `LoginUri`, `DefaultGridId` (Faz 03: tek grid), `LoginTimeoutSeconds`,
+`MaxConcurrentGridSessions`, `Channel`, `Version`. Yerel grid test hesapları:
+`Test Bir` / `Iki Kisilik` (parola test1234) — `scripts/dev/opensim-create-user.py <ad> <soyad> <parola>`.
 
 ## Migration'lar
 

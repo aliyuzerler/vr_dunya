@@ -16,7 +16,7 @@ public sealed class DevAuthOptions
     public List<DevAuthUser> Users { get; init; } = [];
 }
 
-/// <summary>Tek geliştirici kullanıcısı (ad + parola + sabit AppUserId).</summary>
+/// <summary>Tek geliştirici kullanıcısı (ad + parola + sabit AppUserId + opsiyonel bağlı OpenSim hesabı).</summary>
 public sealed class DevAuthUser
 {
     [Required(AllowEmptyStrings = false)]
@@ -29,4 +29,26 @@ public sealed class DevAuthUser
 
     /// <summary>Geliştiricinin sabit kullanıcı kimliği (tutulur; oturumlar bu ID ile sahiplenilir).</summary>
     public Guid AppUserId { get; init; } = Guid.NewGuid();
+
+    /// <summary>
+    /// Kullanıcının bağlı yerel OpenSim hesabı (Faz 03; opsiyonel — yoksa oturum
+    /// AwaitingGrid'te kalır). Parola yalnız Development yapılandırmasında yaşar.
+    /// </summary>
+    public DevOpenSimAccount? OpenSim { get; init; }
+}
+
+/// <summary>Yerel geliştirme grid'ine bağlı test avatarı kimlik bilgileri.</summary>
+public sealed class DevOpenSimAccount
+{
+    [Required(AllowEmptyStrings = false)]
+    [MaxLength(64)]
+    public string FirstName { get; init; } = string.Empty;
+
+    [Required(AllowEmptyStrings = false)]
+    [MaxLength(64)]
+    public string LastName { get; init; } = string.Empty;
+
+    [Required(AllowEmptyStrings = false)]
+    [MaxLength(128)]
+    public string Password { get; init; } = string.Empty;
 }
