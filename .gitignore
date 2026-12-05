@@ -1,2 +1,24 @@
 skills/
 node_modules/
+
+# --- Proje (opensim_rn_zcode paketinden) ---
+.env
+.env.*
+!.env.example
+.expo/
+dist/
+build/
+coverage/
+android/.gradle/
+android/app/build/
+ios/Pods/
+ios/build/
+*.keystore
+*.jks
+*.p12
+*.mobileprovision
+*.cer
+bin/
+obj/
+TestResults/
+.DS_Store

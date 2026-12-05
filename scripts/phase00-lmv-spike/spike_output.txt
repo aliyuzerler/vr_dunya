@@ -1,0 +1,12 @@
+Faz 00 spike — .NET 10.0.15
+loginParams.URI = https://login.agni.lindenlab.com/cgi-bin/login.cgi
+login/logout imzaları derlendi: LoginAsync, Logout, LogoutAsync
+hareket imzası derlendi: SendUpdate
+sohbet imzası derlendi: Chat
+teleport imzası derlendi: TeleportAsync
+WARN: Inventory.Store bağlantı öncesi null döndü
+FacetedMesh üretildi: 6 yüz
+GLB üretildi: 5420 bayt
+GLB başlık: magic=0x46546C67 version=2 length=5420
+PASS: prim -> MeshFoundry FacetedMesh -> GltfExporter GLB hattı çalışıyor
+GLB yazıldı: /tmp/phase00_box.glb
