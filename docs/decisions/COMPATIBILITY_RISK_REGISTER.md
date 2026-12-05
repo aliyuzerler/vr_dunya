@@ -33,7 +33,7 @@ Bu akışlar LibreMetaverse tarafında yürütülecektir (AGENTS.md §5: ikinci 
 | R10 | LLUDP ayrıntıları resmi olarak az belgeli (wiki "UDP mesajları hakkında henüz fazla bilgimiz yok") | 1 | 1 | 1 | opensimulator.dev/wiki/Communication_Protocols | Protokol yükü LibreMetaverse'e emanet (doğrulanmış yaklaşım); ikinci bir UDP stack yazılmaz (AGENTS.md §5) |
 | R11 | OpenSim L$ para modülü ↔ uygulama cüzdanı eşitlenmez; çift yazma riski | 2 | 3 | 6 | AGENTS.md §2.8-9; docs/04 | Ayrı ledger + idempotency key + reconciliation (Faz 13); MVP dışı kapsamda kalır |
 | R12 | KAYNAKLAR.md'de bayat kaynak: `@react-three/native` npm'de yok; MeshFoundry "3.3.x" → gerçekte 3.5.0 | 3 | 1 | 3 | npm registry 404; NuGet 3.5.0 (bu faz) | Kaynaklar dosyasına düzeltme notu eklendi (references/KAYNAKLAR.md güncellemesi); risk kapandı |
-| R13 | Sandbox'ta Android SDK/emülatör yok; CI cihaz testi planlanmadı | 3 | 2 | 6 | ANDROID_HOME boş; fiziksel cihaz yok | Faz 05 öncesi cmdline-tools + Platform 35 kurulumu; fiziksel cihaz (adb) veya dış CI; ölçülemez metrikler `not-tested` işaretlenir |
+| R13 | Sandbox'ta Android SDK/emülatör yok; CI cihaz testi planlanmadı | 3 | 2 | 6 | ANDROID_HOME boş; fiziksel cihaz yok | **Faz 05 güncellemesi:** SDK kuruldu (/tmp/android-sdk: cmdline-tools + platform-tools + platforms;android-35 + build-tools;36.0.0 + NDK 27.1); `expo prebuild` PASS; ancak `assembleDebug` 3 denemede OOM kill (sandbox 4GB RAM tavanı — daemon ~54. görevde, Expo modül konfigürasyonu fazında) → doğrulama yolu **CI android-build işi** (GitHub runner 16GB) + gerçek cihaz smoke (manuel adımlar PHASE-05.md §9). Ölçülemez metrikler `not-tested` kalır |
 | R14 | Expo Go kullanılamayacağı native modüllerden dolayı — yanlış workflow seçimi gecikme yaratır | 1 | 2 | 2 | Expo resmi dokümanı; AGENTS.md §3 | Karar verildi: Development Build + CNG (TECH_STACK_DECISION.md D2) |
 
 ## OpenSimulator uyumluluk matrisi başlangıç durumu (Faz 00)
@@ -63,6 +63,22 @@ docs/03_OPENSIM_UYUMLULUK.md'deki alanlar için başlangıç değerleri — ger�
 2. **LoginStatus auth'e özgü kod içermez** (`Failed = -1` tek olumsuz değer): login reddi ile geçici ağ hatası, adapter'da istisna tipine göre ayrıştırılır (LoginAsync false → Rejected; Socket/Http/Timeout → TemporarilyFailed). Kesin ayrım Faz 04'te login yanıt verisiyle gözden geçirilir.
 3. **OpenSim 0.9.3.0 taze DB'de eşzamanlı SQLite migration yarışması** ("no such table: users" — OpenSim'in kendi mesajı ilk açılışta yok sayılabilir der; ikinci açılış temiz). Kurulum betiği iki aşamalı açılışla idare eder (opensim-setup.sh).
 4. **Interactive console TTY ister** (`Console.KeyAvailable`); otomasyonda `-console=basic` + FIFO kullanılır (opensim-setup.sh). Estate sihirbazı varsayılanlarla (Test User / test) açılışta yanıtlanır.
+
+## Faz 05 ek bulguları (2026-12-05, mobil istemci)
+
+Mobil istemci tarafı durumları (gateway/OpenSim davranışı değişmedi — uygulama durumu kanıtları):
+
+| Alan (mobil istemci) | Durum | Kanıt/not |
+|---|---|---|
+| REST: /dev/login, /api/v1/sessions | **supported** (birim) / **not-tested** (gerçek) | GatewayApiClient testleri; gerçek gateway akışı manuel adımlar (PHASE-05.md §9) |
+| WS: Authorization başlıklı handshake + session.state + region.joined tüketimi | **implemented** (birim, FakeSocket) / **not-tested** (cihaz) | world-socket + connection-store testleri (94/94) |
+| WS komutları: heartbeat | **implemented** (birim) | allowlist'in geri kalanı (move/look/chat.send) Faz 08/09 |
+
+Teknik bulgular (PHASE-05.md §4'te ayrıntılı):
+1. expo-router `require.context` src/app içindeki her dosyayı rota sayar → test dosyaları `src/__tests__/` altında tutulmalı (rota kirliliği + Metro bundle bozulması).
+2. RNTL v14: `render` async; `fireEvent.press` Pressable'da çalışmıyor; `fireEvent.changeText` sonrası `userEvent.press` kırılıyor → etkileşimler `userEvent` (delay: 0). `react-native-safe-area-context` provider'ı yeni test-renderer altında çocuk render etmiyor → jest.setup'da saf JS taklidi.
+3. TS 6: ambient @types otomatik yüklenmiyor → tsconfig `types: [node, jest]` gerekli.
+4. Sandbox RAM tavanı (4GB) Android `assembleDebug`'i engelliyor (R13) — JS zinciri (jest/lint/typecheck/format/Metro export) tamamen doğrulandı.
 
 ## İzleme
 

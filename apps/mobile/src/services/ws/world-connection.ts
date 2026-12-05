@@ -1,0 +1,66 @@
+/**
+ * Dünya bağlantısı denetleyicisi — WorldSocket yaşam döngüsünü state
+ * katmanına bağlar. Ekranlar yalnızca bu denetleyicinin connect/disconnect
+ * komutlarını ve Zustand store'unu görür; WS ayrıntısı burada kalır
+ * (AGENTS.md §4: UI bileşenleri protokol bilmez).
+ *
+ * Yeniden bağlanma politikası v1: her bağlanma YENİ oturumdur
+ * (docs/contracts/WEBSOCKET.md — resume yok).
+ */
+
+import { loadAppEnv } from '@/env';
+import { logger } from '@/lib/logger';
+import { useAuthStore } from '@/state/auth-store';
+import { useConnectionStore } from '@/state/connection-store';
+import { WorldSocket, type WorldConnectionStatus } from '@/services/ws/world-socket';
+
+export class WorldConnectionController {
+  private socket: WorldSocket | null = null;
+
+  /**
+   * Giriş yapılmışsa WS bağlantısını açar/bırakır. Zaten bağlanılıyorsa
+   * no-op'tur (true). Giriş yapılmamışsa bağlanmaz (false) — sahte
+   * "bağlandı" durumu üretilmez.
+   */
+  connect(): boolean {
+    const auth = useAuthStore.getState();
+    if (auth.status !== 'loggedIn' || auth.accessToken === null) {
+      logger.warn('ws', 'giriş yok; dünya bağlantısı kurulmadı');
+      return false;
+    }
+    if (this.socket !== null) {
+      const status = this.socket.getStatus();
+      if (status === 'connecting' || status === 'connected' || status === 'reconnecting') {
+        return true;
+      }
+    }
+    const { wsUrl } = loadAppEnv();
+    this.socket = new WorldSocket(
+      { url: wsUrl, token: auth.accessToken },
+      {
+        onStatusChange: (status) => {
+          useConnectionStore.getState().setStatus(status);
+        },
+        onEvent: (event) => {
+          useConnectionStore.getState().applyEvent(event);
+        },
+      },
+    );
+    this.socket.connect();
+    return true;
+  }
+
+  /** Kullanıcı isteğiyle bağlantıyı kapatır ve yerel bağlantı state'ini sıfırlar. */
+  disconnect(): void {
+    this.socket?.close();
+    this.socket = null;
+    useConnectionStore.getState().reset();
+  }
+
+  getStatus(): WorldConnectionStatus {
+    return this.socket?.getStatus() ?? 'disconnected';
+  }
+}
+
+/** Uygulama genelinde tek örnek. */
+export const worldConnection = new WorldConnectionController();

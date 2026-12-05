@@ -1,100 +1,72 @@
-import { Link } from 'expo-router';
+import { Redirect } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ScreenContainer } from '@/components/screen-container';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
-import { loadAppEnv } from '@/env';
+import { Spacing } from '@/constants/theme';
+import { useAuthStore } from '@/state/auth-store';
 import { strings } from '@/strings';
 
 /**
- * Ana ekran — uygulama kabuğunun merkezi.
- * Faz 01 kapsam: yapılandırma bilgisi + gezinme iskeleti. Gateway canlı
- * bağlantı durumu Faz 05'te (React Native temel) eklenecek.
+ * Splash ekranı (docs/05_UI_UX.md 'Splash'): kalıcı oturum geri yüklenir,
+ * sonuç ekana göre yönlendirme yapılır — giriş yapılmışsa lobi, yoksa giriş
+ * ekranı. Yönlendirme öncesi uygulama kimliği + yükleniyor göstergesi var.
  */
-export default function HomeScreen() {
-  const appEnv = loadAppEnv();
+export default function SplashScreen() {
+  const restore = useAuthStore((state) => state.restore);
+  const status = useAuthStore((state) => state.status);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      await restore();
+      if (!cancelled) {
+        setReady(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [restore]);
+
+  if (ready) {
+    return <Redirect href={status === 'loggedIn' ? '/home' : '/login'} />;
+  }
 
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
+    <ScreenContainer>
+      <ThemedView style={styles.center}>
         <ThemedText type="title" style={styles.title}>
-          {strings.home.title}
+          {strings.app.name}
         </ThemedText>
-        <ThemedText themeColor="textSecondary" style={styles.subtitle}>
-          {strings.home.subtitle}
+        <ThemedText themeColor="textSecondary" style={styles.tagline}>
+          {strings.app.tagline}
         </ThemedText>
-
-        <ThemedView type="backgroundElement" style={styles.card}>
-          <ThemedText type="smallBold" style={styles.cardTitle}>
-            {strings.home.connectionTitle}
-          </ThemedText>
-          <Row
-            label={strings.home.apiBaseUrlLabel}
-            value={appEnv.apiConfigured ? appEnv.apiBaseUrl : strings.home.notConfigured}
-          />
-          <Row
-            label={strings.home.wsUrlLabel}
-            value={appEnv.wsConfigured ? appEnv.wsUrl : strings.home.notConfigured}
-          />
-        </ThemedView>
-
-        <ThemedView type="backgroundElement" style={styles.card}>
-          <ThemedText type="smallBold" style={styles.cardTitle}>
-            {strings.home.statusTitle}
-          </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            {strings.home.statusPlaceholder}
-          </ThemedText>
-        </ThemedView>
-
-        <Link href="/login" style={styles.link}>
-          <ThemedText type="linkPrimary">{strings.home.goToLogin}</ThemedText>
-        </Link>
-      </SafeAreaView>
-    </ThemedView>
-  );
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <ThemedText type="small" themeColor="textSecondary" style={styles.row}>
-      {label}: {value}
-    </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary" style={styles.loading}>
+          {strings.splash.loading}
+        </ThemedText>
+      </ThemedView>
+    </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  center: {
     flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    width: '100%',
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.four,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.two,
   },
   title: {
-    marginBottom: Spacing.one,
+    textAlign: 'center',
   },
-  subtitle: {
-    marginBottom: Spacing.four,
+  tagline: {
+    textAlign: 'center',
   },
-  card: {
-    borderRadius: 12,
-    padding: Spacing.three,
-    marginBottom: Spacing.three,
-  },
-  cardTitle: {
-    marginBottom: Spacing.one,
-  },
-  row: {
-    marginVertical: Spacing.half,
-  },
-  link: {
-    marginTop: Spacing.three,
+  loading: {
+    marginTop: Spacing.four,
   },
 });
