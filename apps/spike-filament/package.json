@@ -1,0 +1,28 @@
+{
+  "name": "@opensim-client/spike-filament",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "expo": "~58.1.1",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-filament": "1.11.0",
+    "react-native-worklets-core": "1.6.3"
+  },
+  "devDependencies": {
+    "@babel/plugin-proposal-nullish-coalescing-operator": "^7.18.6",
+    "@babel/plugin-proposal-optional-chaining": "^7.21.0",
+    "@babel/plugin-transform-arrow-functions": "^8.1.5",
+    "@babel/plugin-transform-shorthand-properties": "^8.1.5",
+    "@babel/plugin-transform-template-literals": "^8.1.5",
+    "@babel/preset-typescript": "^8.1.5",
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  }
+}

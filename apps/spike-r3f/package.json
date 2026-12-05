@@ -1,0 +1,28 @@
+{
+  "name": "@opensim-client/spike-r3f",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@react-three/fiber": "9.8.2",
+    "@types/three": "^0.187.0",
+    "expo": "~58.1.1",
+    "expo-asset": "~58.0.21",
+    "expo-file-system": "~58.0.16",
+    "expo-gl": "~58.0.4",
+    "expo-status-bar": "~58.0.5",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "three": "^0.187.0",
+    "use-assets": "^1.1.6"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  }
+}

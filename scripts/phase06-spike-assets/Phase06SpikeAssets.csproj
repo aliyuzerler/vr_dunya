@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Phase06SpikeAssets</RootNamespace>
+    <AssemblyName>Phase06SpikeAssets</AssemblyName>
+    <!-- NOT: InvariantGlobalization=true KULLANILMAZ (LibreMetaverse.Utils "en-us" ister). -->
+  </PropertyGroup>
+
+  <!-- Faz 00'da doğrulanan aynı paket ailesi (NuGet 3.5.0; sürümler Directory.Packages.props CPM kataloğunda). -->
+  <ItemGroup>
+    <PackageReference Include="LibreMetaverse" />
+    <PackageReference Include="LibreMetaverse.Rendering.MeshFoundry" />
+    <PackageReference Include="LibreMetaverse.ModelFormats" />
+  </ItemGroup>
+
+</Project>

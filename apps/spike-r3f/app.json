@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "spike-r3f",
+    "slug": "spike-r3f",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "platforms": [
+      "android",
+      "ios"
+    ],
+    "android": {
+      "package": "com.opensimclient.spike.r3f"
+    },
+    "plugins": [
+      "expo-asset",
+      "expo-status-bar"
+    ]
+  }
+}

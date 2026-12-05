@@ -114,3 +114,36 @@ jobs:
       - name: Gradle assembleDebug
         working-directory: apps/mobile/android
         run: ./gradlew assembleDebug --stacktrace
+
+  spike-builds:
+    name: Renderer spike derlemeleri (Aday A/B — Faz 06)
+    # Faz 06 spike doğrulaması: RENDERER_SPIKE_PLAN.md §4 "Build güvenilirliği".
+    # Sandbox'ta RAM tavanı (4GB) gradle'ı engelledi (PHASE-05.md §8.1) —
+    # iki adayın Android debug derlemesi burada kanıtlanır.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [spike-r3f, spike-filament]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Bağımlılıklar (${{ matrix.app }})
+        run: npm --prefix apps/${{ matrix.app }} ci
+
+      - name: Expo prebuild (CNG)
+        working-directory: apps/${{ matrix.app }}
+        run: npx expo prebuild -p android --no-install
+
+      - name: Gradle assembleDebug
+        working-directory: apps/${{ matrix.app }}/android
+        run: ./gradlew assembleDebug --stacktrace

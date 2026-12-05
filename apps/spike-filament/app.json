@@ -1,0 +1,10 @@
+{
+  "expo": {
+    "name": "spike-filament",
+    "slug": "spike-filament",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "platforms": ["android", "ios"],
+    "android": { "package": "com.opensimclient.spike.filament" }
+  }
+}
