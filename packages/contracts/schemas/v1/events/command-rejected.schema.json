@@ -1,0 +1,51 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://raw.githubusercontent.com/opensim-client/opensim-client/main/packages/contracts/schemas/v1/events/command-rejected.schema.json",
+ "title": "OpenSimClient v1 command.rejected olayı",
+ "description": "İstemci komutu reddedildi (doğrulama/ownership/rate-limit/allowlist). Uygulama durumu (Faz 04): GERÇEK — komut işleme hattı her reddi bu olayla bildirir (docs/contracts/WEBSOCKET.md hata kodları).",
+ "allOf": [
+  {
+   "$ref": "../event-envelope.schema.json"
+  }
+ ],
+ "type": "object",
+ "properties": {
+  "type": {
+   "const": "command.rejected"
+  },
+  "payload": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "commandId",
+    "code",
+    "message"
+   ],
+   "properties": {
+    "commandId": {
+     "type": "string",
+     "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+     "description": "Reddedilen komutun kimliği (zarftan)."
+    },
+    "code": {
+     "enum": [
+      "MALFORMED_JSON",
+      "SCHEMA_VERSION_UNSUPPORTED",
+      "COMMAND_UNKNOWN",
+      "SESSION_MISMATCH",
+      "VALIDATION_FAILED",
+      "RATE_LIMITED",
+      "NOT_ACTIVE",
+      "EXECUTION_FAILED"
+     ],
+     "description": "Red kodu — dokümandaki tabloyla birebir."
+    },
+    "message": {
+     "type": "string",
+     "maxLength": 512,
+     "description": "Kullanıcıya gösterilebilir açıklama."
+    }
+   }
+  }
+ }
+}

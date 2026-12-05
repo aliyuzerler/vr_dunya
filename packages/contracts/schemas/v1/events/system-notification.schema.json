@@ -1,0 +1,46 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://raw.githubusercontent.com/opensim-client/opensim-client/main/packages/contracts/schemas/v1/events/system-notification.schema.json",
+ "title": "OpenSimClient v1 system.notification olayı",
+ "description": "Sistem bildirimi — level'e göre system.warning / system.error tipiyle gönderilir. Uygulama durumu (Faz 04): GERÇEK — örn. grid bağlantısı koptu bildirimi.",
+ "allOf": [
+  {
+   "$ref": "../event-envelope.schema.json"
+  }
+ ],
+ "type": "object",
+ "properties": {
+  "type": {
+   "const": "system.notification"
+  },
+  "payload": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "level",
+    "code",
+    "message"
+   ],
+   "properties": {
+    "level": {
+     "enum": [
+      "info",
+      "warning",
+      "error"
+     ],
+     "description": "Bildirim düzeyi (olay tipiyle tutarlı olmalı)."
+    },
+    "code": {
+     "type": "string",
+     "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+     "description": "Makine tarafından okunur kod."
+    },
+    "message": {
+     "type": "string",
+     "maxLength": 512,
+     "description": "Kullanıcıya gösterilebilir mesaj; hassas veri içermez."
+    }
+   }
+  }
+ }
+}

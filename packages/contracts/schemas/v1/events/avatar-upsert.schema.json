@@ -1,0 +1,93 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://raw.githubusercontent.com/opensim-client/opensim-client/main/packages/contracts/schemas/v1/events/avatar-upsert.schema.json",
+ "title": "OpenSimClient v1 world.avatar.upsert olayı",
+ "description": "Yakın alandaki bir avatar ilk kez göründü/görünürlük güncellendi. Uygulama durumu (Faz 04): GERÇEK — LibreMetaverse Objects.AvatarUpdate (IsNew) olayından. Ad çözümleme Faz 08'e: name null olabilir.",
+ "allOf": [
+  {
+   "$ref": "../event-envelope.schema.json"
+  }
+ ],
+ "type": "object",
+ "properties": {
+  "type": {
+   "const": "world.avatar.upsert"
+  },
+  "payload": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "avatarId",
+    "localId",
+    "position",
+    "rotation",
+    "name"
+   ],
+   "properties": {
+    "avatarId": {
+     "type": "string",
+     "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+     "description": "Avatar UUID'si."
+    },
+    "localId": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 4294967295,
+     "description": "Region-yerel nesne kimliği (remove olaylarıyla eşleşir)."
+    },
+    "name": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 255,
+     "description": "Avatar adı (çözümlenmemişse null)."
+    },
+    "position": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "x",
+      "y",
+      "z"
+     ],
+     "properties": {
+      "x": {
+       "type": "number"
+      },
+      "y": {
+       "type": "number"
+      },
+      "z": {
+       "type": "number"
+      }
+     }
+    },
+    "rotation": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "x",
+      "y",
+      "z",
+      "w"
+     ],
+     "properties": {
+      "x": {
+       "type": "number"
+      },
+      "y": {
+       "type": "number"
+      },
+      "z": {
+       "type": "number"
+      },
+      "w": {
+       "type": "number"
+      }
+     }
+    }
+   }
+  }
+ }
+}

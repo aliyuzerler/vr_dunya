@@ -1,0 +1,48 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://raw.githubusercontent.com/opensim-client/opensim-client/main/packages/contracts/schemas/v1/events/inventory-changed.schema.json",
+ "title": "OpenSimClient v1 inventory.changed olayı",
+ "description": "Envanter değişiklik bildirimi. Uygulama durumu (Faz 04): ŞEMA-ONLY — henüz üretilmez (envanter akışı Faz 10); sahte olay üretimi yapılmaz.",
+ "allOf": [
+  {
+   "$ref": "../event-envelope.schema.json"
+  }
+ ],
+ "type": "object",
+ "properties": {
+  "type": {
+   "const": "inventory.changed"
+  },
+  "payload": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "kind"
+   ],
+   "properties": {
+    "kind": {
+     "enum": [
+      "Snapshot",
+      "Updated",
+      "FolderChanged",
+      "ItemCreated",
+      "ItemRemoved"
+     ],
+     "description": "Değişiklik türü."
+    },
+    "folderId": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "itemId": {
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   }
+  }
+ }
+}

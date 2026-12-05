@@ -1,0 +1,137 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://raw.githubusercontent.com/opensim-client/opensim-client/main/packages/contracts/schemas/v1/events/object-upsert.schema.json",
+ "title": "OpenSimClient v1 world.object.upsert olayı",
+ "description": "Sahnedeki prim/mesh nesnesi göründü veya güncellendi. Uygulama durumu (Faz 04): GERÇEK — LibreMetaverse Objects.ObjectUpdate (avaturlar hariç). GLB/mesh dönüşümü Faz 07.",
+ "allOf": [
+  {
+   "$ref": "../event-envelope.schema.json"
+  }
+ ],
+ "type": "object",
+ "properties": {
+  "type": {
+   "const": "world.object.upsert"
+  },
+  "payload": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "objectId",
+    "localId",
+    "pcode",
+    "position",
+    "rotation",
+    "scale",
+    "parentId"
+   ],
+   "properties": {
+    "objectId": {
+     "type": "string",
+     "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "localId": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 4294967295
+    },
+    "pcode": {
+     "enum": [
+      "None",
+      "Prim",
+      "Avatar",
+      "Grass",
+      "NewTree",
+      "ParticleSystem",
+      "Tree"
+     ],
+     "description": "LibreMetaverse PCode adları (birebir; uyarlama yapılmaz)."
+    },
+    "position": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "x",
+      "y",
+      "z"
+     ],
+     "properties": {
+      "x": {
+       "type": "number"
+      },
+      "y": {
+       "type": "number"
+      },
+      "z": {
+       "type": "number"
+      }
+     }
+    },
+    "rotation": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "x",
+      "y",
+      "z",
+      "w"
+     ],
+     "properties": {
+      "x": {
+       "type": "number"
+      },
+      "y": {
+       "type": "number"
+      },
+      "z": {
+       "type": "number"
+      },
+      "w": {
+       "type": "number"
+      }
+     }
+    },
+    "scale": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "x",
+      "y",
+      "z"
+     ],
+     "properties": {
+      "x": {
+       "type": "number"
+      },
+      "y": {
+       "type": "number"
+      },
+      "z": {
+       "type": "number"
+      }
+     }
+    },
+    "parentId": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "Üst nesnenin localId'si (0 = yok)."
+    },
+    "text": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 256,
+     "description": "Nesne üzerine metin (varsa)."
+    },
+    "clickAction": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 32
+    }
+   }
+  }
+ }
+}

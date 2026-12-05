@@ -1,0 +1,279 @@
+using System.Collections.Concurrent;
+using LibreMetaverse;
+using Microsoft.Extensions.Logging;
+using OpenSimGateway.Application.WorldEvents;
+
+namespace OpenSimGateway.OpenSimAdapter;
+
+/// <summary>
+/// LibreMetaverse → normalleştirilmiş olay köprüsü (Faz 04): oturum başına bir
+/// köprü, grid istemcisinin olaylarına abone olur ve bunları WorldEvent
+/// fabrikalarıyla (packages/contracts şemalarıyla birebir) olay havuzuna yayınlar.
+/// Protokol ayrıntısı (paket, caps, localId ↔ UUID eşleme tablosu) burada kalır;
+/// mobil istemci yalnızca normalleştirilmiş olayları görür (docs/01 kural 1).
+///
+/// İlk tur kapsam (GERÇEK kaynaklar; sahte olay üretilmez — prompts/04 Görev 3):
+///   SimConnected → world.region.joined
+///   ChatFromSimulator → chat.message
+///   AvatarUpdate → world.avatar.upsert (IsNew) / world.avatar.transform
+///   ObjectUpdate → world.object.upsert (avatarlar hariç)
+///   KillObjects → world.avatar.remove / world.object.remove (yalnız izlenen localId)
+///   Disconnected → system.warning (GRID_DISCONNECTED)
+/// Bilinmeyen paket/olay: yok sayılır ve çökertmez (AGENTS.md §5).
+/// </summary>
+internal sealed class LibreMetaverseEventBridge : IDisposable
+{
+    private readonly GridClient _client;
+    private readonly Guid _sessionId;
+    private readonly IWorldEventSink _sink;
+    private readonly ILogger _logger;
+
+    /// <summary>localId → (UUID, avatar mı). KillObjects yalnız localId verir; UUID bu tablodan çözülür.</summary>
+    private readonly ConcurrentDictionary<uint, (string Id, bool IsAvatar)> _tracked = new();
+
+    private int _disposed;
+
+    public LibreMetaverseEventBridge(GridClient client, Guid sessionId, IWorldEventSink sink, ILogger logger)
+    {
+        _client = client;
+        _sessionId = sessionId;
+        _sink = sink;
+        _logger = logger;
+    }
+
+    /// <summary>Olay aboneliklerini bağlar (login ÖNCESİ çağrılır: SimConnected login sırasında gelir).</summary>
+    public void Attach()
+    {
+        _client.Network.SimConnected += OnSimConnected;
+        _client.Self.ChatFromSimulator += OnChat;
+        _client.Objects.AvatarUpdate += OnAvatarUpdate;
+        _client.Objects.ObjectUpdate += OnObjectUpdate;
+        _client.Objects.TerseObjectUpdate += OnTerseObjectUpdate;
+        _client.Objects.KillObjects += OnKillObjects;
+        _client.Network.Disconnected += OnDisconnected;
+    }
+
+    /// <summary>Abonelikleri kaldırır; izleme tablosu temizlenir.</summary>
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 1)
+        {
+            return;
+        }
+
+        _client.Network.SimConnected -= OnSimConnected;
+        _client.Self.ChatFromSimulator -= OnChat;
+        _client.Objects.AvatarUpdate -= OnAvatarUpdate;
+        _client.Objects.ObjectUpdate -= OnObjectUpdate;
+        _client.Objects.TerseObjectUpdate -= OnTerseObjectUpdate;
+        _client.Objects.KillObjects -= OnKillObjects;
+        _client.Network.Disconnected -= OnDisconnected;
+        _tracked.Clear();
+    }
+
+    // ── Olay işleyicileri ─────────────────────────────────────────────────────
+
+    private void OnSimConnected(object? sender, SimConnectedEventArgs e)
+    {
+        try
+        {
+            var sim = e.Simulator;
+            Publish(WorldEvent.RegionJoined(
+                _sessionId,
+                sim.Name ?? "(isimsiz)",
+                sim.Handle.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                (int)sim.SizeX,
+                (int)sim.SizeY));
+        }
+        catch (Exception ex)
+        {
+            // Bilinmeyen olgu çökertmez (AGENTS.md §5)
+            _logger.LogDebug(ex, "region.joined olayı üretilirken hata: SessionId: {SessionId}", _sessionId);
+        }
+    }
+
+    private void OnChat(object? sender, ChatEventArgs e)
+    {
+        try
+        {
+            var sourceId = e.SourceID == UUID.Zero ? null : e.SourceID.ToString();
+            Publish(WorldEvent.ChatMessage(
+                _sessionId,
+                e.FromName ?? "(bilinmeyen)",
+                sourceId,
+                e.SourceType.ToString(),
+                e.Type.ToString(),
+                e.AudibleLevel.ToString(),
+                e.Message ?? string.Empty,
+                e.Position.X, e.Position.Y, e.Position.Z));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "chat.message olayı üretilirken hata: SessionId: {SessionId}", _sessionId);
+        }
+    }
+
+    private void OnAvatarUpdate(object? sender, AvatarUpdateEventArgs e)
+    {
+        try
+        {
+            var avatar = e.Avatar;
+            if (avatar is null || avatar.ID == UUID.Zero)
+            {
+                return; // eksik veri: olay üretilmez (sahte kimlik uydurulmaz)
+            }
+
+            var avatarId = avatar.ID.ToString();
+            _tracked[avatar.LocalID] = (avatarId, IsAvatar: true);
+            var name = string.IsNullOrWhiteSpace(avatar.Name) ? null : avatar.Name;
+
+            var worldEvent = e.IsNew
+                ? WorldEvent.AvatarUpsert(
+                    _sessionId, avatarId, avatar.LocalID, name,
+                    avatar.Position.X, avatar.Position.Y, avatar.Position.Z,
+                    avatar.Rotation.X, avatar.Rotation.Y, avatar.Rotation.Z, avatar.Rotation.W)
+                : WorldEvent.AvatarTransform(
+                    _sessionId, avatarId, avatar.LocalID,
+                    avatar.Position.X, avatar.Position.Y, avatar.Position.Z,
+                    avatar.Rotation.X, avatar.Rotation.Y, avatar.Rotation.Z, avatar.Rotation.W);
+            Publish(worldEvent);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "avatar olayı üretilirken hata: SessionId: {SessionId}", _sessionId);
+        }
+    }
+
+    private void OnObjectUpdate(object? sender, PrimEventArgs e)
+    {
+        try
+        {
+            var prim = e.Prim;
+            if (prim is null || prim.ID == UUID.Zero)
+            {
+                return;
+            }
+
+            // Avatar güncellemeleri AvatarUpdate tarafından ele alınır; buradan
+            // gelen avatarlar yoksayılır (çift olay önlenir).
+            if (prim.PrimData.PCode == PCode.Avatar)
+            {
+                return;
+            }
+
+            var objectId = prim.ID.ToString();
+            _tracked[prim.LocalID] = (objectId, IsAvatar: false);
+            var text = string.IsNullOrWhiteSpace(prim.Text) ? null : prim.Text;
+
+            Publish(WorldEvent.ObjectUpsert(
+                _sessionId, objectId, prim.LocalID, prim.PrimData.PCode.ToString(),
+                prim.Position.X, prim.Position.Y, prim.Position.Z,
+                prim.Rotation.X, prim.Rotation.Y, prim.Rotation.Z, prim.Rotation.W,
+                prim.Scale.X, prim.Scale.Y, prim.Scale.Z,
+                prim.ParentID,
+                text));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "object.upsert olayı üretilirken hata: SessionId: {SessionId}", _sessionId);
+        }
+    }
+
+    private void OnKillObjects(object? sender, KillObjectsEventArgs e)
+    {
+        try
+        {
+            foreach (var localId in e.ObjectLocalIDs)
+            {
+                // UUID'siz remove olayı üretilmez: izlenmeyen localId sessizce düşer
+                // (sahte objectId uydurulmaz; AGENTS.md §9).
+                if (!_tracked.TryRemove(localId, out var tracked))
+                {
+                    continue;
+                }
+
+                var worldEvent = tracked.IsAvatar
+                    ? WorldEvent.AvatarRemove(_sessionId, tracked.Id, localId)
+                    : WorldEvent.ObjectRemove(_sessionId, tracked.Id, localId);
+                Publish(worldEvent);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "remove olayı üretilirken hata: SessionId: {SessionId}", _sessionId);
+        }
+    }
+
+    /// <summary>
+    /// Hareket akışı (LLUDP ImprovedTerseObjectUpdate): avatar hareketi tam AvatarUpdate
+    /// yerine terse paketlerle gelir (teşhis: login sonrası ~5 m/s akış). Yalnız İZLENEN
+    /// avatar localId'leri için avatar.transform üretilir — terse pakette UUID yoktur;
+    /// kimlik izleme tablosundan çözülür (uydurma yapılmaz). Nesne (prim) hareketi
+    /// terse'ten scale/parent alanları eksik olduğundan Faz 07'ye bırakılır.
+    /// </summary>
+    private void OnTerseObjectUpdate(object? sender, TerseObjectUpdateEventArgs e)
+    {
+        try
+        {
+            var update = e.Update;
+            if (!update.Avatar)
+            {
+                return; // nesne hareketi: kapsam dışı (yukarıdaki not)
+            }
+
+            if (!_tracked.TryGetValue(update.LocalID, out var tracked) || !tracked.IsAvatar)
+            {
+                return; // henüz tam AvatarUpdate gelmemiş: UUID çözülemez, olay üretilmez
+            }
+
+            Publish(WorldEvent.AvatarTransform(
+                _sessionId, tracked.Id, update.LocalID,
+                update.Position.X, update.Position.Y, update.Position.Z,
+                update.Rotation.X, update.Rotation.Y, update.Rotation.Z, update.Rotation.W));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "terse avatar hareketi işlenirken hata: SessionId: {SessionId}", _sessionId);
+        }
+    }
+
+    private void OnDisconnected(object? sender, DisconnectedEventArgs e)
+    {
+        try
+        {
+            // Neden metni loglanmaz (değişken içerik); yalnız durum kodu bildirilir.
+            Publish(WorldEvent.SystemNotification(
+                _sessionId,
+                "warning",
+                "GRID_DISCONNECTED",
+                "Grid bağlantısı koptu."));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "disconnect bildirimi üretilirken hata: SessionId: {SessionId}", _sessionId);
+        }
+    }
+
+    /// <summary>Olayı havuza asenkron ve güvenle yayınlar (bağlantı koptuysa sessizce düşer).</summary>
+    private void Publish(WorldEvent worldEvent)
+    {
+        if (Volatile.Read(ref _disposed) == 1)
+        {
+            return;
+        }
+
+        _ = PublishSafeAsync(worldEvent);
+    }
+
+    private async Task PublishSafeAsync(WorldEvent worldEvent)
+    {
+        try
+        {
+            await _sink.PublishAsync(worldEvent).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Olay havuza yazılamadı: SessionId: {SessionId} | Tür: {Type}", _sessionId, worldEvent.Type);
+        }
+    }
+}

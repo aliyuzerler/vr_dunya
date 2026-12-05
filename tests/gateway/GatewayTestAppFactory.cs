@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using OpenSimGateway.Application.Ports;
+using OpenSimGateway.Application.WorldEvents;
 using OpenSimGateway.Application.Sessions;
 using OpenSimGateway.Domain.Sessions;
 
@@ -75,15 +76,11 @@ public sealed class CaptureLoggerProvider : ILoggerProvider
 }
 
 /// <summary>
-/// Uçtan uca test fabrikası: Development ortamı + test double'lar.
-/// Gerçek DB gerektiren senaryolar (migration) ayrı çalışır (bkz. MigrationTests).
-/// </summary>
-/// <summary>
 /// AÇIKÇA ETİKETLENMİŞ TEST DOUBLE (AGENTS.md §9): WS/REST akış testlerinde gerçek
 /// LibreMetaverse adapter'ının yerine geçer. Gerçek grid davranışının kanıtı
-/// DEĞİLDİR — yalnız oturum durum makinesinin adapter sonuçlarına tepkisini
-/// doğrular. Gerçek grid login/logout: GridLoginIntegrationTests (TEST_GRID_*
-/// tanımlıyken gerçek OpenSimulator'a karşı koşar).
+/// DEĞİLDİR — yalnız oturum durum makinesinin adapter sonuçlarına tepkisini ve
+/// komut hattının davranışını doğrular. Gerçek grid login/logout + olay akışı:
+/// GridLoginIntegrationTests (TEST_GRID_* tanımlıyken gerçek OpenSimulator'a karşı koşar).
 /// </summary>
 public sealed class FakeOpenSimSessionAdapter : IOpenSimSessionAdapter
 {
@@ -93,14 +90,87 @@ public sealed class FakeOpenSimSessionAdapter : IOpenSimSessionAdapter
     /// <summary>EndGridConnectionAsync'e gelen oturum kimlikleri (logout çağrıldı mı doğrulaması).</summary>
     public List<Guid> EndedSessions { get; } = [];
 
-    public Task<GridConnectionResult> BeginGridConnectionAsync(Guid sessionId, Guid appUserId, string openSimGridId, CancellationToken cancellationToken = default)
-        => Task.FromResult(NextResult);
+    /// <summary>ExecuteCommandAsync'e gelen doğrulanmış komutlar (yürütme doğrulaması).</summary>
+    public List<WorldCommand> ExecutedCommands { get; } = [];
+
+    /// <summary>Sonraki komut yürütme sonucu (varsayılan: Accepted).</summary>
+    public CommandOutcome NextCommandOutcome { get; set; } = CommandOutcome.Accepted;
+
+    /// <summary>
+    /// Test kancası: Begin sırasında olay havuzuna test olayları yayınlar
+    /// (gerçek adapter'ın login sonrası olay akışının yerini alan, bu teste özgü
+    /// kurulan görüngüdür — gerçek grid davranışı iddiası taşımaz). Gerçek
+    /// adapter'daki gibi olaylar oturum kimliğiyle damgalanır.
+    /// </summary>
+    public Func<Guid, IWorldEventSink, CancellationToken, Task>? OnBeginAsync { get; set; }
+
+    public async Task<GridConnectionResult> BeginGridConnectionAsync(Guid sessionId, Guid appUserId, string openSimGridId, IWorldEventSink events, CancellationToken cancellationToken = default)
+    {
+        if (OnBeginAsync is { } hook)
+        {
+            await hook(sessionId, events, cancellationToken);
+        }
+
+        return NextResult;
+    }
 
     public Task EndGridConnectionAsync(Guid sessionId, CancellationToken cancellationToken = default)
     {
         EndedSessions.Add(sessionId);
         return Task.CompletedTask;
     }
+
+    public Task<CommandOutcome> ExecuteCommandAsync(Guid sessionId, WorldCommand command, CancellationToken cancellationToken = default)
+    {
+        ExecutedCommands.Add(command);
+        return Task.FromResult(NextCommandOutcome);
+    }
+}
+
+/// <summary>
+/// Gerçek adapter'la test fabrikası (fake adapter KULLANILMAZ): TEST_GRID_* ortam
+/// değerleriyle gerçek OpenSimulator'a bağlanır. İki kullanıcı senaryolarında
+/// GridUseDevAuthCredentials=true iken hesaplar appsettings.Development.json'daki
+/// DevAuth eşlemesinden (devuser→Test Bir, devuser2→Iki Kisilik) çözülür.
+/// </summary>
+public class RealGridAppFactory : GatewayTestAppFactory
+{
+    public string GridLoginUri { get; set; } = string.Empty;
+    public string GridFirst { get; set; } = string.Empty;
+    public string GridLast { get; set; } = string.Empty;
+    public string GridPassword { get; set; } = string.Empty;
+
+    /// <summary>true: TEST_GRID_* hesabı tüm kullanıcılara sabitlenir (tek kullanıcılı testler);
+    /// false: DevAuth kullanıcı eşlemesi kullanılır (iki kullanıcılı testler).</summary>
+    public bool GridUseFixedCredentials { get; set; } = true;
+
+    public RealGridAppFactory()
+    {
+        UseFakeAdapter = false; // gerçek LibreMetaverse adapter'ı koşar
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        base.ConfigureWebHost(builder);
+        builder.UseSetting("OpenSim:LoginUri", GridLoginUri);
+        if (GridUseFixedCredentials)
+        {
+            builder.ConfigureServices(services =>
+            {
+                // Bağlı OpenSim hesabı TEST_GRID_* değerlerinden çözülür (test double değil);
+                // appsettings'teki DevAuth eşlemesinin yerine geçer.
+                services.RemoveAll<IOpenSimCredentialStore>();
+                services.AddSingleton<IOpenSimCredentialStore>(new FixedCredentialStore(
+                    new OpenSimCredentials(GridFirst, GridLast, GridPassword)));
+            });
+        }
+    }
+}
+
+/// <summary>Tek sabit hesap döndüren iç test deposu (yalnız gerçek grid testlerinde).</summary>
+internal sealed class FixedCredentialStore(OpenSimCredentials credentials) : IOpenSimCredentialStore
+{
+    public OpenSimCredentials? Resolve(Guid appUserId, string openSimGridId) => credentials;
 }
 
 public class GatewayTestAppFactory : WebApplicationFactory<Program>

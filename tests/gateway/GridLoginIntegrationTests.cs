@@ -33,7 +33,11 @@ public sealed class GridLoginIntegrationTests(ITestOutputHelper output)
     private const string LastEnv = "TEST_GRID_LAST";
     private const string PasswordEnv = "TEST_GRID_PASSWORD";
 
-    private static (string LoginUri, string First, string Last, string Password)? ReadGridEnv()
+    /// <summary>
+    /// Gerçek grid ortamını TEST_GRID_* değişkenlerinden okur; tanımsızsa null
+    /// (test açık SKIP mesajıyla geçer — AGENTS.md §9: ortam yokken yanlış başarı üretilemez).
+    /// </summary>
+    internal static (string LoginUri, string First, string Last, string Password)? ReadGridEnv()
     {
         var uri = Environment.GetEnvironmentVariable(LoginUriEnv);
         var first = Environment.GetEnvironmentVariable(FirstEnv);
@@ -47,40 +51,6 @@ public sealed class GridLoginIntegrationTests(ITestOutputHelper output)
             return null;
         }
         return (uri, first, last, password);
-    }
-
-    /// <summary>Gerçek adapter'la test fabrikası (fake adapter KULLANILMAZ).</summary>
-    private sealed class RealGridAppFactory : GatewayTestAppFactory
-    {
-        public string GridLoginUri { get; set; } = string.Empty;
-        public string GridFirst { get; set; } = string.Empty;
-        public string GridLast { get; set; } = string.Empty;
-        public string GridPassword { get; set; } = string.Empty;
-
-        public RealGridAppFactory()
-        {
-            UseFakeAdapter = false; // gerçek LibreMetaverse adapter'ı koşar
-        }
-
-        protected override void ConfigureWebHost(IWebHostBuilder builder)
-        {
-            base.ConfigureWebHost(builder);
-            builder.UseSetting("OpenSim:LoginUri", GridLoginUri);
-            builder.ConfigureServices(services =>
-            {
-                // Bağlı OpenSim hesabı TEST_GRID_* değerlerinden çözülür (test double değil);
-                // appsettings'teki DevAuth eşlemesinin yerine geçer.
-                services.RemoveAll<IOpenSimCredentialStore>();
-                services.AddSingleton<IOpenSimCredentialStore>(new FixedCredentialStore(
-                    new OpenSimCredentials(GridFirst, GridLast, GridPassword)));
-            });
-        }
-    }
-
-    /// <summary>Tek sabit hesap döndüren iç test deposu (yalnız gerçek grid testlerinde).</summary>
-    private sealed class FixedCredentialStore(OpenSimCredentials credentials) : IOpenSimCredentialStore
-    {
-        public OpenSimCredentials? Resolve(Guid appUserId, string openSimGridId) => credentials;
     }
 
     [Fact]

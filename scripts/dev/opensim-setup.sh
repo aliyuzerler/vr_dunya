@@ -197,5 +197,32 @@ case "${1:-setup}" in
   stop)  stop_sim; say "Grid durduruldu." ;;
   status)
     if port_open; then echo "ÇALIŞIYOR — http://127.0.0.1:9000/ (log: $LOG)"; else echo "DURDURULDU"; fi ;;
-  *) fail "Bilinmeyen komut: $1 (setup | stop | status)" ;;
+  reset-positions)
+    # Test avatarlarını spawn çevresine döndür (hareket testleri avatarı +X yönünde
+    # sürükler; bölge kenarına (x≈256) yapışınca hareket ölçümü duvara karşı sürünme
+    # olur — GridEventBridgeIntegrationTests belgelenmiş ön koşulu).
+    if [ ! -f "$OPENSIM_DIR/bin/griduser.db" ]; then
+      fail "griduser.db yok — önce: bash scripts/dev/opensim-setup.sh"
+    fi
+    # SIRA KRİTİK: önce açık oturumlar atılır — kick, kapanan avatarın GÜNCEL konumunu
+    # GridUser'a geri yazar; DB güncellemesi bundan SONRA yapılmalı (yoksa ezilir).
+    if port_open; then
+      echo "kick user Test Bir" > "$FIFO" 2>/dev/null || true
+      echo "kick user Iki Kisilik" > "$FIFO" 2>/dev/null || true
+      # SIZAN OTURUM UYARISI: kapanan oturum GÜNCEL konumu GridUser'a geri yazar;
+      # beklenmezse DB güncellemesi ezilir (bulgu). Yazımın tamamlanması beklenir.
+      sleep 12
+    fi
+    python3 - <<'PY'
+import sqlite3
+db = sqlite3.connect("/tmp/opensim/opensim-0.9.3.0/bin/griduser.db")
+# A (Test Bir) 120,128'e BATIYA bakar (hareket testleri +X yönünde sürükler; batıya
+# bakış sürüklenmeyi dengeler); B (Iki Kisilik) 136,128'de spawn yakını.
+db.execute("UPDATE GridUser SET LastPosition='<120, 128, 30>', LastLookAt='<-0.999, 0.042, 0>' WHERE UserID LIKE '1d5f67b7%'")
+db.execute("UPDATE GridUser SET LastPosition='<136, 128, 30>', LastLookAt='<0.999, 0.042, 0>' WHERE UserID LIKE 'e6762a02%'")
+db.commit()
+print("  GridUser konumları sıfırlandı: Test Bir <120,128,30> batıya bakar | Iki Kisilik <136,128,30>")
+PY
+    say "Avatar konumları sıfırlandı (sonraki login geçerli)." ;;
+  *) fail "Bilinmeyen komut: $1 (setup | stop | status | reset-positions)" ;;
 esac

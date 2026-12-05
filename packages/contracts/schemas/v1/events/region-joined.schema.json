@@ -1,0 +1,54 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://raw.githubusercontent.com/opensim-client/opensim-client/main/packages/contracts/schemas/v1/events/region-joined.schema.json",
+ "title": "OpenSimClient v1 world.region.joined olayı",
+ "description": "Avatar bir region'a girdi (login sonrası ilk bağlanma; teleport/region-crossing Faz 12). Uygulama durumu (Faz 04): GERÇEK — LibreMetaverse SimConnected olayından üretilir.",
+ "allOf": [
+  {
+   "$ref": "../event-envelope.schema.json"
+  }
+ ],
+ "type": "object",
+ "properties": {
+  "type": {
+   "const": "world.region.joined"
+  },
+  "payload": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "name",
+    "handle",
+    "sizeX",
+    "sizeY"
+   ],
+   "properties": {
+    "name": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 128,
+     "description": "Region adı."
+    },
+    "handle": {
+     "type": "string",
+     "description": "Region'ın 64-bit grid handle değeri (sayısal, string olarak)."
+    },
+    "sizeX": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "Region genişliği (metre)."
+    },
+    "sizeY": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "Region derinliği (metre)."
+    },
+    "sizeZ": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "Region yüksekliği (opsiyonel; LibreMetaverse Simulator çalışma zamanında X/Y boyutunu bildirir)."
+    }
+   }
+  }
+ }
+}

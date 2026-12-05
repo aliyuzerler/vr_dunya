@@ -1,0 +1,57 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://raw.githubusercontent.com/opensim-client/opensim-client/main/packages/contracts/schemas/v1/events/teleport-state.schema.json",
+ "title": "OpenSimClient v1 teleport.state olayı",
+ "description": "Teleport/region-geçiş durum bildirimi. Uygulama durumu (Faz 04): ŞEMA-ONLY — henüz üretilmez (teleport akışı Faz 12); sahte olay üretimi yapılmaz.",
+ "allOf": [
+  {
+   "$ref": "../event-envelope.schema.json"
+  }
+ ],
+ "type": "object",
+ "properties": {
+  "type": {
+   "const": "teleport.state"
+  },
+  "payload": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "phase"
+   ],
+   "properties": {
+    "phase": {
+     "enum": [
+      "Requested",
+      "Progress",
+      "Finished",
+      "Failed",
+      "Cancelled"
+     ],
+     "description": "Teleport fazı."
+    },
+    "message": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 512
+    },
+    "targetRegion": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "maxLength": 128
+    },
+    "position": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "additionalProperties": true
+    }
+   }
+  }
+ }
+}

@@ -1,30 +1,46 @@
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OpenSimGateway.Api.Contracts;
 using OpenSimGateway.Api.Extensions;
 using OpenSimGateway.Api.RateLimiting;
+using OpenSimGateway.Api.WorldEvents;
 using OpenSimGateway.Application.Sessions;
+using OpenSimGateway.Application.WorldEvents;
 using OpenSimGateway.Api.Options;
 
 namespace OpenSimGateway.Api.Endpoints;
 
 /// <summary>
-/// WebSocket uç iskeleti (prompts/02 Görev 6): kimlik doğrulamalı handshake,
-/// oturum yaşam döngüsü ve ilk <c>session.state</c> olayı. OpenSimulator
-/// olay akışı Faz 04'te eklenir; bu fazda bağlantı, oturum kaydı ve durum
-/// bildirimi gerçektir. İstemciden gelen metin mesajları yalnız etkinlik
-/// damgası olarak sayılır (komut sözleşmesi Faz 04).
+/// WebSocket uç noktası (Faz 02: handshake + oturum; Faz 03: gerçek grid login;
+/// Faz 04: normalleştirilmiş olay akışı + komut sözleşmesi).
+///
+/// Akış: kimlik doğrulamalı handshake → bounded olay kanalı + sink → gerçek grid
+/// login'i (olaylar kanala akmaya başlar) → ilk session.state → eşzamanlı
+/// gönderim/alım döngüleri. Alım döngüsü komutları WorldCommandService'e verir
+/// (allowlist + ownership + rate limit + doğrulama; redler command.rejected
+/// olayıyla döner). Gönderim döngüsü kanalı boşaltır: parti içi latest-state
+/// coalescing (EventCoalescer) + backpressure (bounded, DropOldest).
+/// Bağlantı hangi yolla düşerse düşsün: grid logout + oturum Closed (idempotent).
 /// </summary>
 public static class WebSocketEndpoints
 {
-    private const int ReceiveBufferSize = 4 * 1024;
+    private const int ReceiveBufferSize = 8 * 1024;
+    private const int EventChannelCapacity = 256;   // backpressure üst sınırı (docs/contracts/WEBSOCKET.md)
+    private const int CoalesceBatchSize = 32;        // gönderim partisi üst sınırı
 
     public static IEndpointRouteBuilder MapWebSocketEndpoint(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/ws", async Task<IResult> (HttpContext http, SessionService sessions, IOptions<GatewayOptions> gatewayOptions) =>
+        app.MapGet("/ws", async Task<IResult> (
+            HttpContext http,
+            SessionService sessions,
+            WorldCommandService commands,
+            IOptions<GatewayOptions> gatewayOptions) =>
         {
             var userId = http.User.GetAppUserId();
             if (userId is null)
@@ -43,24 +59,74 @@ public static class WebSocketEndpoints
             var gridId = SanitizeGridId(http.Request.Query["grid"].ToString());
             var webSocket = await http.WebSockets.AcceptWebSocketAsync();
 
-            // Oturum açılır (adapter Faz 02'de NotAvailable döner → AwaitingGrid'te kalır).
-            var session = await sessions.OpenSessionAsync(userId.Value, gridId, http.RequestAborted);
+            // Olay kanalı: adapter buraya yazar (IWorldEventSink), gönderim döngüsü boşaltır.
+            // Bounded + DropOldest = backpressure: tıkanmada EN ESKİ olay düşürülür, en yeni
+            // durum korunur (docs/02 'update coalescing').
+            var channel = Channel.CreateBounded<WorldEvent>(new BoundedChannelOptions(EventChannelCapacity)
+            {
+                FullMode = BoundedChannelFullMode.DropOldest,
+                SingleReader = true,
+                SingleWriter = false,
+            });
+            var sink = new ChannelWorldEventSink(channel);
+
+            // Oturum açılır; gerçek grid login'i sırasında gelen olaylar (region.joined…)
+            // kanala kuyruklanır. Login sonucu ilk session.state olayına yansır.
+            // Oturum açılamazsa (ör. kalıcılık hatası — probe bulgusu) WS çöktürülmez;
+            // dürüst kapanış yapılır (istemci yeniden bağlanabilir).
+            Domain.Sessions.AppSession session;
+            try
+            {
+                session = await sessions.OpenSessionAsync(userId.Value, gridId, sink, http.RequestAborted);
+            }
+            catch (Exception ex)
+            {
+                http.RequestServices.GetRequiredService<ILoggerFactory>()
+                    .CreateLogger("OpenSimGateway.Api.Endpoints.WebSocketEndpoints")
+                    .LogError(ex, "WS oturumu açılamadı; bağlantı dürüstçe kapatılıyor. AppUserId: {AppUserId}", userId.Value);
+                await webSocket.CloseAsync(
+                    WebSocketCloseStatus.InternalServerError,
+                    "Oturum açılamadı; lütfen yeniden bağlanın.",
+                    CancellationToken.None);
+                return Results.Empty;
+            }
 
             try
             {
-                // İlk olay: oturum durumu (sözleşme: packages/contracts event-envelope + session-state).
-                await SendEventAsync(webSocket, WsEventEnvelope.Create("session.state", session.Id, new
-                {
-                    status = session.Status.ToString(),
-                    reconnectState = session.ReconnectState.ToString(),
-                }));
+                // İlk olay: oturum durumu (sözleşme: packages/contracts event-envelope).
+                // Doğrudan gönderilir; kanal akışı bundan sonra başlar (sıra korunur).
+                await SendEventAsync(webSocket, WorldEvent.SessionState(
+                    session.Id, session.Status.ToString(), session.ReconnectState.ToString()));
 
-                await ReceiveLoopAsync(webSocket, sessions, session.Id, userId.Value,
-                    TimeSpan.FromSeconds(gatewayOptions.Value.SessionIdleTimeoutSeconds), http.RequestAborted);
+                // Çift döngü: alım (komutlar) + gönderim (olaylar) eşzamanlı çalışır.
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted);
+                var receiveTask = ReceiveLoopAsync(webSocket, sessions, commands, channel, session.Id, userId.Value,
+                    TimeSpan.FromSeconds(gatewayOptions.Value.SessionIdleTimeoutSeconds), linked.Token);
+                var sendTask = SendLoopAsync(webSocket, channel, linked.Token);
+
+                await Task.WhenAny(receiveTask, sendTask);
+                linked.Cancel();
+                try
+                {
+                    await Task.WhenAll(receiveTask, sendTask);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Döngülerin kontrollü kapanışı: beklenen durum.
+                }
+                catch (WebSocketException)
+                {
+                    // İstemci aniden düştü: bağlantı kapanış yoluyla ele alınır.
+                }
             }
             finally
             {
-                // Bağlantı hangi yolla düşerse düşsün oturum kapanır (idempotent).
+                // Kanal kapanır: adapter'ın kalan olayları sessizce düşer.
+                channel.Writer.TryComplete();
+
+                // Bağlantı hangi yolla düşerse düşsün: grid logout + oturum kapanır
+                // (idempotent) + komut rate-limit durumu temizlenir.
+                commands.ForgetSession(session.Id);
                 await sessions.CloseSessionAsync(session.Id, userId.Value, CancellationToken.None);
             }
 
@@ -73,14 +139,16 @@ public static class WebSocketEndpoints
     }
 
     /// <summary>
-    /// Alım döngüsü: Faz 02'de istemci mesajları komut olarak işlenmez; her
-    /// mesaj yalnız etkinlik damgasını tazeler. Her mesajdan sonra boşta kalma
-    /// penceresi (SessionIdleTimeoutSeconds) yeniden başlar; aşılırsa sunucu
-    /// bağlantıyı düzgünce kapatır.
+    /// Alım döngüsü (Faz 04): her metin mesajı komut zarfı olarak WorldCommandService'e
+    /// verilir (allowlist + doğrulama + ownership + rate limit). Reddedilen komutlar
+    /// command.rejected olayıyla yanıtlanır; kabul edilenler grid'de yürütülür.
+    /// Her mesaj boşta kalma sayacını da tazeler (heartbeat komutu dahil).
     /// </summary>
     private static async Task ReceiveLoopAsync(
         WebSocket webSocket,
         SessionService sessions,
+        WorldCommandService commands,
+        Channel<WorldEvent> channel,
         Guid sessionId,
         Guid userId,
         TimeSpan idleTimeout,
@@ -113,18 +181,77 @@ public static class WebSocketEndpoints
                 break;
             }
 
-            if (result.MessageType == WebSocketMessageType.Text)
+            if (result.MessageType != WebSocketMessageType.Text || !result.EndOfMessage)
             {
-                // Komut sözleşmesi Faz 04'te gelir; şimdilik etkinlik damgası tazelenir.
-                // Bilinmeyen içerik yok sayılır (AGENTS.md §5: bilinmeyen mesajlar çökertmez).
-                await sessions.TouchSessionAsync(sessionId, userId, CancellationToken.None);
+                continue; // ikili/parçalı çerçeve yok sayılır (AGENTS.md §5: çökertmez)
+            }
+
+            // Etkinlik damgası her geçerli çerçevede tazelenir (heartbeat dahil).
+            await sessions.TouchSessionAsync(sessionId, userId, CancellationToken.None);
+
+            var json = Encoding.UTF8.GetString(buffer, 0, result.Count);
+            var processing = await commands.ProcessAsync(sessionId, json, CancellationToken.None);
+            if (!processing.Accepted)
+            {
+                // Sözleşmeli red: command.rejected KANALDAN gönderilir (gönderim döngüsü
+                // tek yazıcıdır; WebSocket'te eşzamanlı SendAsync yapılmaz).
+                var rejection = WorldEvent.CommandRejected(
+                    sessionId,
+                    processing.CommandId ?? Guid.Empty,
+                    processing.RejectionCode!,
+                    processing.Message ?? "Komut reddedildi.");
+                channel.Writer.TryWrite(rejection);
+            }
+            // Kabul edilen komut için ack olayı YOKTUR: sonucu olay akışı taşır
+            // (ör. chat.send → chat.message dönüşü; avatar.move → transform akışı).
+        }
+    }
+
+    /// <summary>
+    /// Gönderim döngüsü (Faz 04): olay kanalını boşaltır. Her parti (≤32 olay)
+    /// EventCoalescer'dan geçer: aynı entity'ye ait yüksek frekanslı olaylar tek
+    /// son-durum olayına iner (latest-state strategy), sıra bozulmadan korunur.
+    /// </summary>
+    private static async Task SendLoopAsync(
+        WebSocket webSocket,
+        Channel<WorldEvent> channel,
+        CancellationToken aborted)
+    {
+        var batch = new List<WorldEvent>(CoalesceBatchSize);
+
+        while (!aborted.IsCancellationRequested && webSocket.State == WebSocketState.Open)
+        {
+            WorldEvent first;
+            try
+            {
+                first = await channel.Reader.ReadAsync(aborted);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch (ChannelClosedException)
+            {
+                break;
+            }
+
+            batch.Clear();
+            batch.Add(first);
+            while (batch.Count < CoalesceBatchSize && channel.Reader.TryRead(out var next))
+            {
+                batch.Add(next);
+            }
+
+            foreach (var worldEvent in EventCoalescer.Coalesce(batch))
+            {
+                await SendEventAsync(webSocket, worldEvent);
             }
         }
     }
 
-    private static async Task SendEventAsync(WebSocket webSocket, WsEventEnvelope envelope)
+    private static async Task SendEventAsync(WebSocket webSocket, WorldEvent worldEvent)
     {
-        var json = JsonSerializer.Serialize(envelope, JsonOptions);
+        var json = JsonSerializer.Serialize(worldEvent, JsonOptions);
         var bytes = Encoding.UTF8.GetBytes(json);
         await webSocket.SendAsync(
             new ArraySegment<byte>(bytes),
@@ -138,13 +265,23 @@ public static class WebSocketEndpoints
     {
         if (string.IsNullOrWhiteSpace(raw))
         {
-            return "default"; // gerçek grid kaydı Faz 03'te gelir
+            return "default";
         }
+
         var trimmed = raw.Trim();
         if (trimmed.Length > 128)
         {
-            return trimmed[..128];
+            return "default";
         }
+
+        foreach (var c in trimmed)
+        {
+            if (!char.IsAsciiLetterOrDigit(c) && c is not '-' and not '_' and not '.')
+            {
+                return "default";
+            }
+        }
+
         return trimmed;
     }
 

@@ -5,7 +5,11 @@
  * kaynağı bu paketteki JSON Schema dosyalarıdır (schemas/v1). Buradaki TypeScript
  * tipleri şemalarla birebir eşleşir; `npm test` şema-tutarlılığını ajv ile doğrular.
  * REST API sözleşmesinin kaynağı ise gateway'in .NET tarafından üretilen OpenAPI
- * dokümanıdır (Faz 02+); bu paket yalnızca REST tarafının ortak hata zarfını taşır.
+ * dokümanıdır (Faz 02+); bu paket yalnız REST tarafının ortak hata zarfını taşır.
+ *
+ * Faz 04: normalleştirilmiş dünya olayları (world.*, chat.*, system.*) ve komut
+ * sözleşmesi (allowlist: avatar.move / avatar.look / chat.send / heartbeat).
+ * Uygulama durumu (gerçek/şema-only) docs/contracts/WEBSOCKET.md'de tutulur.
  */
 
 /** Sözleşme ana sürümü. Kırıcı değişiklikte v2 açılır, mevcut şema bozulmaz. */
@@ -32,12 +36,187 @@ export interface EventEnvelope<TType extends string = string, TPayload = unknown
   readonly payload: TPayload;
 }
 
-/** Mobil → gateway normalleştirilmiş komut zarfı (Faz 04'te genişletilir). */
-export interface CommandEnvelope {
+// ── Geometri ortak tipleri ───────────────────────────────────────────────────
+
+export interface Vector3 {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+export interface Quaternion {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly w: number;
+}
+
+// ── Olay payload'ları (Faz 04; şemalar: schemas/v1/events/) ──────────────────
+
+/** session.state — oturum durum makinesi (Faz 02'den). */
+export interface SessionStatePayload {
+  readonly status: 'AwaitingGrid' | 'ConnectingGrid' | 'Active' | 'Closed' | 'Failed';
+  readonly reconnectState: 'None' | 'Pending' | 'Reconnecting' | 'Aborted';
+}
+
+/** world.region.joined — avatar bir region'a girdi (GERÇEK: SimConnected). */
+export interface RegionJoinedPayload {
+  readonly name: string;
+  readonly handle: string;
+  readonly sizeX: number;
+  readonly sizeY: number;
+  /** Opsiyonel: LibreMetaverse Simulator çalışma zamanında X/Y boyutunu bildirir. */
+  readonly sizeZ?: number;
+}
+
+/** chat.message — yerel sohbet (GERÇEK: ChatFromSimulator). */
+export interface ChatMessagePayload {
+  readonly from: string;
+  readonly fromAgentId: string | null;
+  readonly sourceType: 'Agent' | 'Object' | 'System';
+  readonly chatType: 'Whisper' | 'Normal' | 'Shout' | 'OwnerSay' | 'RegionSay' | 'StartTyping' | 'StopTyping' | 'Debug';
+  readonly audibleLevel: 'Fully' | 'Barely' | 'Not';
+  readonly message: string;
+  readonly position: Vector3;
+}
+
+/** world.avatar.upsert — yakın avatar ilk kez göründü (GERÇEK: AvatarUpdate IsNew). */
+export interface AvatarUpsertPayload {
+  readonly avatarId: string;
+  readonly localId: number;
+  readonly name: string | null;
+  readonly position: Vector3;
+  readonly rotation: Quaternion;
+}
+
+/** world.avatar.transform — avatar konum/dönüş akışı (GERÇEK; latest-state coalescing'li). */
+export interface AvatarTransformPayload {
+  readonly avatarId: string;
+  readonly localId: number;
+  readonly position: Vector3;
+  readonly rotation: Quaternion;
+}
+
+/** world.avatar.remove — avatar görünürlükten çıktı (GERÇEK: KillObjects). */
+export interface AvatarRemovePayload {
+  readonly avatarId: string;
+  readonly localId: number;
+}
+
+/** world.object.upsert — prim/mesh nesnesi göründü/güncellendi (GERÇEK: ObjectUpdate). */
+export interface ObjectUpsertPayload {
+  readonly objectId: string;
+  readonly localId: number;
+  readonly pcode: 'None' | 'Prim' | 'Avatar' | 'Grass' | 'NewTree' | 'ParticleSystem' | 'Tree';
+  readonly position: Vector3;
+  readonly rotation: Quaternion;
+  readonly scale: Vector3;
+  readonly parentId: number;
+  readonly text?: string | null;
+  readonly clickAction?: string | null;
+}
+
+/** world.object.remove — nesne kaldırıldı (GERÇEK: KillObjects). */
+export interface ObjectRemovePayload {
+  readonly objectId: string;
+  readonly localId: number;
+}
+
+/** system.warning / system.error — bildirim (GERÇEK: örn. grid kopuşu). */
+export interface SystemNotificationPayload {
+  readonly level: 'info' | 'warning' | 'error';
+  readonly code: string;
+  readonly message: string;
+}
+
+/** command.rejected — istemci komutu reddedildi (GERÇEK: komut hattı). */
+export type CommandRejectionCode =
+  | 'MALFORMED_JSON'
+  | 'SCHEMA_VERSION_UNSUPPORTED'
+  | 'COMMAND_UNKNOWN'
+  | 'SESSION_MISMATCH'
+  | 'VALIDATION_FAILED'
+  | 'RATE_LIMITED'
+  | 'NOT_ACTIVE'
+  | 'EXECUTION_FAILED';
+
+export interface CommandRejectedPayload {
   readonly commandId: string;
-  readonly command: string;
+  readonly code: CommandRejectionCode;
+  readonly message: string;
+}
+
+/** teleport.state — ŞEMA-ONLY (Faz 04'te üretilmez; teleport Faz 12). */
+export interface TeleportStatePayload {
+  readonly phase: 'Requested' | 'Progress' | 'Finished' | 'Failed' | 'Cancelled';
+  readonly message?: string | null;
+  readonly targetRegion?: string | null;
+  readonly position?: Vector3 | null;
+}
+
+/** inventory.changed — ŞEMA-ONLY (Faz 04'te üretilmez; envanter Faz 10). */
+export interface InventoryChangedPayload {
+  readonly kind: 'Snapshot' | 'Updated' | 'FolderChanged' | 'ItemCreated' | 'ItemRemoved';
+  readonly folderId?: string | null;
+  readonly itemId?: string | null;
+}
+
+// ── Tipli olay zarfları (kolaylık) ──────────────────────────────────────────
+
+export type SessionStateEvent = EventEnvelope<'session.state', SessionStatePayload>;
+export type RegionJoinedEvent = EventEnvelope<'world.region.joined', RegionJoinedPayload>;
+export type ChatMessageEvent = EventEnvelope<'chat.message', ChatMessagePayload>;
+export type AvatarUpsertEvent = EventEnvelope<'world.avatar.upsert', AvatarUpsertPayload>;
+export type AvatarTransformEvent = EventEnvelope<'world.avatar.transform', AvatarTransformPayload>;
+export type AvatarRemoveEvent = EventEnvelope<'world.avatar.remove', AvatarRemovePayload>;
+export type ObjectUpsertEvent = EventEnvelope<'world.object.upsert', ObjectUpsertPayload>;
+export type ObjectRemoveEvent = EventEnvelope<'world.object.remove', ObjectRemovePayload>;
+export type SystemNotificationEvent = EventEnvelope<'system.warning' | 'system.error' | 'system.info', SystemNotificationPayload>;
+export type CommandRejectedEvent = EventEnvelope<'command.rejected', CommandRejectedPayload>;
+
+// ── Komut sözleşmesi (mobil → gateway; Faz 04) ───────────────────────────────
+
+/** Allowlist (docs/contracts/WEBSOCKET.md); diğer türler reddedilir. */
+export type WorldCommandType = 'avatar.move' | 'avatar.look' | 'chat.send' | 'heartbeat';
+
+/** avatar.move — basılı tutma semantiğinde hareket bayrakları (tümü opsiyonel). */
+export interface AvatarMovePayload {
+  readonly forward?: boolean;
+  readonly backward?: boolean;
+  readonly left?: boolean;
+  readonly right?: boolean;
+  readonly up?: boolean;
+  readonly down?: boolean;
+  readonly run?: boolean;
+  readonly fly?: boolean;
+}
+
+/** avatar.look -1..1 yön oranı (basılı tutma semantiği). */
+export interface AvatarLookPayload {
+  readonly yaw: number;
+  readonly pitch: number;
+}
+
+/** chat.send — yerel sohbet mesajı. */
+export interface ChatSendPayload {
+  readonly message: string;
+  readonly chatType?: 'Normal' | 'Whisper' | 'Shout';
+}
+
+/** heartbeat — etkinlik damgasını tazeler (yanıt/ack beklenmez). */
+export interface HeartbeatPayload {}
+
+/** Mobil → gateway normalleştirilmiş komut zarfı. */
+export interface CommandEnvelope {
+  /** İstemci üretimli UUID; command.rejected buna referans verir. */
+  readonly commandId: string;
+  readonly type: WorldCommandType;
   readonly schemaVersion: typeof SCHEMA_VERSION;
-  readonly payload: Record<string, unknown>;
+  /** Bağlantının oturum kimliği; eşleşmezse SESSION_MISMATCH. */
+  readonly sessionId: string;
+  /** İstemci saati ISO 8601 (sunucu doğrulamaz). */
+  readonly sentAt: string;
+  readonly payload: AvatarMovePayload | AvatarLookPayload | ChatSendPayload | HeartbeatPayload;
 }
 
 /**

@@ -1,0 +1,171 @@
+using System.Text.Json.Serialization;
+
+namespace OpenSimGateway.Application.WorldEvents;
+
+/// <summary>
+/// Normalleştirilmiş dünya olayı zarfı (Faz 04) —
+/// packages/contracts/schemas/v1/event-envelope.schema.json sözleşmesinin
+/// sunucu tarafı temsili. Oluşum anında eventId (UUID v4) ve occurredAt atanır;
+/// istemci deduplication için eventId kullanır. Protokol ayrıntısı (LLUDP paketi,
+/// caps yanıtı vb.) payload'a ASLA girmez — yalnızca normalleştirilmiş alanlar
+/// (docs/02_MIMARI.md 'Event sözleşmesi'; AGENTS.md §5).
+/// </summary>
+public sealed record WorldEvent
+{
+    public const int CurrentSchemaVersion = 1;
+
+    /// <summary>Olay başına benzersiz UUID v4 (istemci dedup anahtarı).</summary>
+    [JsonPropertyName("eventId")]
+    public Guid EventId { get; private init; } = Guid.NewGuid();
+
+    /// <summary>Normalleştirilmiş olay türü (ör. chat.message, world.avatar.transform).</summary>
+    [JsonPropertyName("type")]
+    public string Type { get; private init; } = string.Empty;
+
+    [JsonPropertyName("schemaVersion")]
+    public int SchemaVersion => CurrentSchemaVersion;
+
+    /// <summary>Oturum kimliği; oturum dışı sistem olaylarında null.</summary>
+    [JsonPropertyName("sessionId")]
+    public Guid? SessionId { get; private init; }
+
+    [JsonPropertyName("occurredAt")]
+    public DateTimeOffset OccurredAt { get; private init; } = DateTimeOffset.UtcNow;
+
+    /// <summary>Olay türüne özgü normalleştirilmiş yük (şemalarla birebir).</summary>
+    [JsonPropertyName("payload")]
+    public object Payload { get; private init; } = new object();
+
+    /// <summary>
+    /// Backpressure coalescing anahtarı (docs/02 'latest-state strategy'): yalnız
+    /// yüksek frekanslı akış olaylarında (avatar.transform, avatar.remove,
+    /// object.upsert, object.remove) entity kimliği (avatarId/objectId) taşır;
+    /// diğerlerinde null. Gönderim döngüsü aynı anahtarlı olayları katlar.
+    /// </summary>
+    [JsonIgnore]
+    public string? CoalescingKey { get; private init; }
+
+    private WorldEvent()
+    {
+    }
+
+    private static WorldEvent Create(string type, Guid? sessionId, object payload, string? coalescingKey = null) =>
+        new() { Type = type, SessionId = sessionId, Payload = payload, CoalescingKey = coalescingKey };
+
+    // ── Fabrikalar: tek kaynak şemalarla birebir payload'lar ────────────────
+    // (packages/contracts/schemas/v1/events/*.schema.json + node testleri güvencesi)
+
+    public static WorldEvent SessionState(Guid sessionId, string status, string reconnectState) =>
+        Create("session.state", sessionId, new { status, reconnectState });
+
+    public static WorldEvent RegionJoined(Guid sessionId, string name, string handle, int sizeX, int sizeY) =>
+        Create("world.region.joined", sessionId, new { name, handle, sizeX, sizeY });
+
+    public static WorldEvent RegionJoined(Guid sessionId, string name, string handle, int sizeX, int sizeY, int sizeZ) =>
+        Create("world.region.joined", sessionId, new { name, handle, sizeX, sizeY, sizeZ });
+
+    public static WorldEvent ChatMessage(
+        Guid sessionId,
+        string from,
+        string? fromAgentId,
+        string sourceType,
+        string chatType,
+        string audibleLevel,
+        string message,
+        double x,
+        double y,
+        double z) =>
+        Create("chat.message", sessionId, new
+        {
+            from,
+            fromAgentId,
+            sourceType,
+            chatType,
+            audibleLevel,
+            message,
+            position = new { x, y, z },
+        });
+
+    public static WorldEvent AvatarUpsert(
+        Guid sessionId,
+        string avatarId,
+        uint localId,
+        string? name,
+        double x,
+        double y,
+        double z,
+        double rx,
+        double ry,
+        double rz,
+        double rw) =>
+        Create("world.avatar.upsert", sessionId, new
+        {
+            avatarId,
+            localId,
+            name,
+            position = new { x, y, z },
+            rotation = new { x = rx, y = ry, z = rz, w = rw },
+        }, coalescingKey: "avatar:" + avatarId);
+
+    public static WorldEvent AvatarTransform(
+        Guid sessionId,
+        string avatarId,
+        uint localId,
+        double x,
+        double y,
+        double z,
+        double rx,
+        double ry,
+        double rz,
+        double rw) =>
+        Create("world.avatar.transform", sessionId, new
+        {
+            avatarId,
+            localId,
+            position = new { x, y, z },
+            rotation = new { x = rx, y = ry, z = rz, w = rw },
+        }, coalescingKey: "avatar:" + avatarId);
+
+    public static WorldEvent AvatarRemove(Guid sessionId, string avatarId, uint localId) =>
+        Create("world.avatar.remove", sessionId, new { avatarId, localId }, coalescingKey: "avatar:" + avatarId);
+
+    public static WorldEvent ObjectUpsert(
+        Guid sessionId,
+        string objectId,
+        uint localId,
+        string pcode,
+        double x,
+        double y,
+        double z,
+        double rx,
+        double ry,
+        double rz,
+        double rw,
+        double sx,
+        double sy,
+        double sz,
+        uint parentId,
+        string? text = null) =>
+        Create("world.object.upsert", sessionId, new
+        {
+            objectId,
+            localId,
+            pcode,
+            position = new { x, y, z },
+            rotation = new { x = rx, y = ry, z = rz, w = rw },
+            scale = new { x = sx, y = sy, z = sz },
+            parentId,
+            text,
+        }, coalescingKey: "object:" + objectId);
+
+    public static WorldEvent ObjectRemove(Guid sessionId, string objectId, uint localId) =>
+        Create("world.object.remove", sessionId, new { objectId, localId }, coalescingKey: "object:" + objectId);
+
+    /// <summary>system.warning / system.error / system.info — düzey tipe eşlik eder.</summary>
+    public static WorldEvent SystemNotification(Guid? sessionId, string level, string code, string message) =>
+        Create("system." + level, sessionId, new { level, code, message });
+
+    /// <summary>İstemci komutu reddedildi (docs/contracts/WEBSOCKET.md hata kodları).</summary>
+    public static WorldEvent CommandRejected(Guid sessionId, Guid commandId, string code, string message) =>
+        Create("command.rejected", sessionId, new { commandId = commandId.ToString(), code, message });
+}

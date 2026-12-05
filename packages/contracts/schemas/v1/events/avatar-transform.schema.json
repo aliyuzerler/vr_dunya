@@ -1,0 +1,82 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://raw.githubusercontent.com/opensim-client/opensim-client/main/packages/contracts/schemas/v1/events/avatar-transform.schema.json",
+ "title": "OpenSimClient v1 world.avatar.transform olayı",
+ "description": "Avatar konum/dönüş güncellemesi (yüksek frekanslı akış; latest-state coalescing uygulanır — docs/contracts/WEBSOCKET.md 'Backpressure'). Uygulama durumu (Faz 04): GERÇEK (diğer avatarlar).",
+ "allOf": [
+  {
+   "$ref": "../event-envelope.schema.json"
+  }
+ ],
+ "type": "object",
+ "properties": {
+  "type": {
+   "const": "world.avatar.transform"
+  },
+  "payload": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "avatarId",
+    "localId",
+    "position",
+    "rotation"
+   ],
+   "properties": {
+    "avatarId": {
+     "type": "string",
+     "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "localId": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 4294967295
+    },
+    "position": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "x",
+      "y",
+      "z"
+     ],
+     "properties": {
+      "x": {
+       "type": "number"
+      },
+      "y": {
+       "type": "number"
+      },
+      "z": {
+       "type": "number"
+      }
+     }
+    },
+    "rotation": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "x",
+      "y",
+      "z",
+      "w"
+     ],
+     "properties": {
+      "x": {
+       "type": "number"
+      },
+      "y": {
+       "type": "number"
+      },
+      "z": {
+       "type": "number"
+      },
+      "w": {
+       "type": "number"
+      }
+     }
+    }
+   }
+  }
+ }
+}

@@ -1,3 +1,5 @@
+using OpenSimGateway.Application.WorldEvents;
+
 namespace OpenSimGateway.Application.Ports;
 
 /// <summary>
@@ -42,21 +44,30 @@ public sealed record GridConnectionResult(GridConnectionOutcome Outcome, string?
 
 /// <summary>
 /// OpenSimAdapter katmanının uygulama port'u (DIP yönü: Application arayüzü tanımlar,
-/// LibreMetaverse implementasyonu — Faz 03 — bunu uygular).
+/// LibreMetaverse implementasyonu — Faz 03: login/logout; Faz 04: olay köprüsü + komutlar).
 /// </summary>
 public interface IOpenSimSessionAdapter
 {
     /// <summary>
     /// Oturum için grid bağlantısını başlatır: kullanıcının sunucu tarafında bağlı
-    /// OpenSim hesabı ile grid'e login olur (LibreMetaverse). Sonuç oturum durum
-    /// makinesine işlenir. Grid kimlik bilgileri istemciden ALINMAZ (docs/02:
+    /// OpenSim hesabı ile grid'e login olur (LibreMetaverse) VE başarılıysa
+    /// normalleştirilmiş olayları (Faz 04) <paramref name="events"/> havuzuna
+    /// yayınlamaya başlar. Grid kimlik bilgileri istemciden ALINMAZ (docs/02:
     /// server-side mapping).
     /// </summary>
-    Task<GridConnectionResult> BeginGridConnectionAsync(Guid sessionId, Guid appUserId, string openSimGridId, CancellationToken cancellationToken = default);
+    Task<GridConnectionResult> BeginGridConnectionAsync(Guid sessionId, Guid appUserId, string openSimGridId, IWorldEventSink events, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Oturumun grid bağlantısını kapatır (LibreMetaverse logout). Idempotanttır;
-    /// bağlantı yoksa sessizce başarılı döner. WS bağlantısı düştüğünde çağrılır.
+    /// Oturumun grid bağlantısını kapatır (LibreMetaverse logout; olay abonelikleri
+    /// bırakılır). Idempotanttır; bağlantı yoksa sessizce başarılı döner.
+    /// WS bağlantısı düştüğünde çağrılır.
     /// </summary>
     Task EndGridConnectionAsync(Guid sessionId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Doğrulanmış istemci komutunu oturumun grid bağlantısında yürütür (Faz 04
+    /// allowlist: avatar.move / avatar.look / chat.send). Doğrulama ve ownership
+    /// kontrolü WorldCommandService'te yapılmıştır; adapter yalnızca yürütür.
+    /// </summary>
+    Task<CommandOutcome> ExecuteCommandAsync(Guid sessionId, WorldCommand command, CancellationToken cancellationToken = default);
 }

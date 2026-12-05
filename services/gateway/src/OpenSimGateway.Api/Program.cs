@@ -12,6 +12,7 @@ using OpenSimGateway.Api.RateLimiting;
 using OpenSimGateway.Application.Auth;
 using OpenSimGateway.Application.Ports;
 using OpenSimGateway.Application.Sessions;
+using OpenSimGateway.Application.WorldEvents;
 using OpenSimGateway.Infrastructure;
 using OpenSimGateway.Infrastructure.Auth;
 using OpenSimGateway.OpenSimAdapter;
@@ -25,6 +26,11 @@ builder.Services.AddInfrastructure(builder.Configuration);
 
 // Application: kullanım senaryoları
 builder.Services.AddScoped<SessionService>();
+
+// Faz 04: WS komut işleme hattı (allowlist + doğrulama + ownership + rate limit).
+// Scoped: her WS bağlantısı (istek) kendi oturum rate-limit durumuyla izole olur;
+// bağlantı kapanınca ForgetSession durumu temizler.
+builder.Services.AddScoped<WorldCommandService>();
 
 // OpenSimAdapter: gerçek LibreMetaverse grid adapter'ı (Faz 03 — login/logout).
 // SINGLETON: oturum registry'si (GridClient'lar) süreç ömründe yaşar; WS bağlantıları

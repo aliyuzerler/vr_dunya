@@ -166,3 +166,214 @@ test('session-state.schema.json: event-envelope sözleşmesini genişletir (allO
   };
   assert.equal(validateSessionState(invalidEnvelope), false);
 });
+
+// ── Faz 04: normalleştirilmiş dünya olayları + komut sözleşmesi ──────────────
+
+/** Olay şemasını allOf (envelope) ile derler ve geçerli/geçersiz örnek koşar. */
+function testEventSchema(name, validPayload, invalidPayloads, expectValid = true) {
+  const schema = loadSchema(join('events', name));
+  const validate = ajv.compile(schema);
+
+  test(`${name}: geçerli olay doğrulanır`, () => {
+    const valid = {
+      eventId: 'd1c2b3a4-1111-4222-8333-555566667777',
+      type: schema.properties.type.const,
+      schemaVersion: 1,
+      sessionId: '447eee71-4f3b-4251-b033-71dfde1b1c46',
+      occurredAt: '2026-12-05T12:00:00Z',
+      payload: validPayload,
+    };
+    assert.equal(validate(valid), true, JSON.stringify(validate.errors));
+  });
+
+  for (const [label, payload] of Object.entries(invalidPayloads)) {
+    test(`${name}: ${label} reddedilir`, () => {
+      const invalid = {
+        eventId: 'd1c2b3a4-1111-4222-8333-555566667777',
+        type: schema.properties.type.const,
+        schemaVersion: 1,
+        sessionId: null,
+        occurredAt: '2026-12-05T12:00:00Z',
+        payload,
+      };
+      assert.equal(validate(invalid), false, `beklenen red gelmedi: ${label}`);
+    });
+  }
+  return validate;
+}
+
+const vec3 = (x = 1, y = 2, z = 3) => ({ x, y, z });
+const quat = () => ({ x: 0, y: 0, z: 0, w: 1 });
+
+testEventSchema(
+  'region-joined.schema.json',
+  { name: 'TestDunya', handle: '1099511628032000', sizeX: 256, sizeY: 256, sizeZ: 256 },
+  {
+    'eksi boyut': { name: 'X', handle: '1', sizeX: -256, sizeY: 256, sizeZ: 256 },
+    'eksik alan': { name: 'X', handle: '1', sizeX: 256 },
+  },
+);
+
+testEventSchema(
+  'chat-message.schema.json',
+  {
+    from: 'Test Bir',
+    fromAgentId: '1d5f67b7-63e8-488f-9b06-3301e244345e',
+    sourceType: 'Agent',
+    chatType: 'Normal',
+    audibleLevel: 'Fully',
+    message: 'merhaba dunya',
+    position: vec3(),
+  },
+  {
+    'bilinmeyen sourceType': {
+      from: 'x', fromAgentId: null, sourceType: 'Alien', chatType: 'Normal',
+      audibleLevel: 'Fully', message: 'm', position: vec3(),
+    },
+    'null fromAgentId sisteme ozgu degil, izinli — bunun yerine bos mesaj reddi': {
+      from: 'x', fromAgentId: null, sourceType: 'System', chatType: 'Normal',
+      audibleLevel: 'Fully', message: '', position: vec3(),
+    },
+  },
+);
+
+testEventSchema(
+  'avatar-upsert.schema.json',
+  { avatarId: '1d5f67b7-63e8-488f-9b06-3301e244345e', localId: 123, name: null, position: vec3(), rotation: quat() },
+  { 'gecersiz UUID': { avatarId: 'not-uuid', localId: 1, name: null, position: vec3(), rotation: quat() } },
+);
+
+testEventSchema(
+  'avatar-transform.schema.json',
+  { avatarId: '1d5f67b7-63e8-488f-9b06-3301e244345e', localId: 123, position: vec3(1.5, 2.5, 26.1), rotation: quat() },
+  { 'eksik rotasyon': { avatarId: '1d5f67b7-63e8-488f-9b06-3301e244345e', localId: 1, position: vec3() } },
+);
+
+testEventSchema(
+  'avatar-remove.schema.json',
+  { avatarId: '1d5f67b7-63e8-488f-9b06-3301e244345e', localId: 123 },
+  { 'negatif localId': { avatarId: '1d5f67b7-63e8-488f-9b06-3301e244345e', localId: -1 } },
+);
+
+testEventSchema(
+  'object-upsert.schema.json',
+  { objectId: 'c7a9e1f2-3333-4444-8555-666677778888', localId: 456, pcode: 'Prim', position: vec3(), rotation: quat(), scale: vec3(1, 1, 1), parentId: 0, text: null },
+  {
+    'bilinmeyen pcode': { objectId: 'c7a9e1f2-3333-4444-8555-666677778888', localId: 1, pcode: 'Sculpt', position: vec3(), rotation: quat(), scale: vec3(), parentId: 0 },
+    'ek üst payload alani': { objectId: 'c7a9e1f2-3333-4444-8555-666677778888', localId: 1, pcode: 'Prim', position: vec3(), rotation: quat(), scale: vec3(), parentId: 0, ekstra: true },
+  },
+);
+
+testEventSchema(
+  'object-remove.schema.json',
+  { objectId: 'c7a9e1f2-3333-4444-8555-666677778888', localId: 456 },
+  { 'eksik localId': { objectId: 'c7a9e1f2-3333-4444-8555-666677778888' } },
+);
+
+testEventSchema(
+  'system-notification.schema.json',
+  { level: 'warning', code: 'GRID_DISCONNECTED', message: 'Grid bağlantısı koptu.' },
+  { 'kucuk harf kod': { level: 'info', code: 'grid_disconnected', message: 'm' } },
+);
+
+const validateCommandRejected = testEventSchema(
+  'command-rejected.schema.json',
+  { commandId: 'e1f2a3b4-1111-4222-8333-666677778999', code: 'RATE_LIMITED', message: 'Çok fazla komut.' },
+  { 'bilinmeyen kod': { commandId: 'e1f2a3b4-1111-4222-8333-666677778999', code: 'WHATEVER', message: 'm' } },
+);
+
+testEventSchema(
+  'teleport-state.schema.json',
+  { phase: 'Requested' },
+  { 'bilinmeyen faz': { phase: 'Begun' } },
+);
+
+testEventSchema(
+  'inventory-changed.schema.json',
+  { kind: 'Snapshot' },
+  { 'bilinmeyen tur': { kind: 'Deleted' } },
+);
+
+// ── Komut zarfı (command-envelope) ──────────────────────────────────────────
+
+const commandSchema = loadSchema(join('commands', 'command-envelope.schema.json'));
+const validateCommand = ajv.compile(commandSchema);
+
+const validCommandBase = {
+  commandId: 'aabbccdd-1111-4222-8333-777788889900',
+  schemaVersion: 1,
+  sessionId: '447eee71-4f3b-4251-b033-71dfde1b1c46',
+  sentAt: '2026-12-05T12:00:00Z',
+};
+
+test('command-envelope: avatar.move geçerli (bayraklar opsiyonel)', () => {
+  const valid = { ...validCommandBase, type: 'avatar.move', payload: { forward: true, run: false } };
+  assert.equal(validateCommand(valid), true, JSON.stringify(validateCommand.errors));
+});
+
+test('command-envelope: avatar.look yaw/pitch zorunlu ve aralıkta', () => {
+  assert.equal(
+    validateCommand({ ...validCommandBase, type: 'avatar.look', payload: { yaw: -0.5, pitch: 0 } }),
+    true,
+  );
+  assert.equal(
+    validateCommand({ ...validCommandBase, type: 'avatar.look', payload: { yaw: 1.5, pitch: 0 } }),
+    false, // aralık dışı
+  );
+  assert.equal(
+    validateCommand({ ...validCommandBase, type: 'avatar.look', payload: { yaw: 0 } }),
+    false, // pitch eksik
+  );
+});
+
+test('command-envelope: chat.send message zorunlu, maxLength korunur', () => {
+  assert.equal(
+    validateCommand({ ...validCommandBase, type: 'chat.send', payload: { message: 'merhaba' } }),
+    true,
+  );
+  assert.equal(
+    validateCommand({ ...validCommandBase, type: 'chat.send', payload: {} }),
+    false, // message eksik
+  );
+  assert.equal(
+    validateCommand({ ...validCommandBase, type: 'chat.send', payload: { message: 'x'.repeat(1025) } }),
+    false, // sınır üstü
+  );
+});
+
+test('command-envelope: heartbeat bos payload ile gecerli', () => {
+  assert.equal(
+    validateCommand({ ...validCommandBase, type: 'heartbeat', payload: {} }),
+    true,
+  );
+});
+
+test('command-envelope: allowlist dışı komut reddedilir (teleport.request)', () => {
+  const invalid = { ...validCommandBase, type: 'teleport.request', payload: { region: 'X' } };
+  assert.equal(validateCommand(invalid), false);
+  assert.ok(validateCommand.errors.some((e) => e.keyword === 'enum'));
+});
+
+test('command-envelope: tipe yabancı payload alanı reddedilir (if/then)', () => {
+  // avatar.move payload'ında chat alanı olamaz (tür bazlı payload ayrımı)
+  const invalid = { ...validCommandBase, type: 'avatar.move', payload: { forward: true, message: 'x' } };
+  assert.equal(validateCommand(invalid), false);
+});
+
+test('command-envelope: sessionId UUID değilse reddedilir (SESSION_MISMATCH sunucu tarafında)', () => {
+  const invalid = { ...validCommandBase, type: 'heartbeat', payload: {}, sessionId: 'kendi-oturumum-degil' };
+  assert.equal(validateCommand(invalid), false);
+});
+
+test('command-rejected: gatewayin göndereceği red zarfı şemaya uyar', () => {
+  // WS akışında gateway'in ürettiği olay (gateway CommandFlowTests ile uçtan uca doğrulanır)
+  const valid = {
+    eventId: '11223344-1111-4222-8333-99990000aaaa',
+    type: 'command.rejected',
+    schemaVersion: 1,
+    sessionId: '447eee71-4f3b-4251-b033-71dfde1b1c46',
+    occurredAt: '2026-12-05T12:00:00Z',
+    payload: { commandId: 'aabbccdd-1111-4222-8333-777788889900', code: 'SESSION_MISMATCH', message: 'Oturum eşleşmiyor.' },
+  };
+  assert.equal(validateCommandRejected(valid), true, JSON.stringify(validateCommandRejected.errors));
+});

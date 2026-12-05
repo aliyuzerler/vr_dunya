@@ -1,0 +1,194 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://raw.githubusercontent.com/opensim-client/opensim-client/main/packages/contracts/schemas/v1/commands/command-envelope.schema.json",
+ "title": "OpenSimClient v1 Komut Zarfı (CommandEnvelope)",
+ "description": "Mobil → gateway komut zarfı (docs/02_MIMARI.md). Allowlist (Faz 04): avatar.move, avatar.look, chat.send, heartbeat. Diğer komut türleri sonraki fazlarda (teleport.request, inventory.request…).",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "commandId",
+  "type",
+  "schemaVersion",
+  "sessionId",
+  "sentAt",
+  "payload"
+ ],
+ "properties": {
+  "commandId": {
+   "type": "string",
+   "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+   "description": "Komut başına istemci üretimli benzersiz UUID; komut sonucu (command.rejected) buna referans verir."
+  },
+  "type": {
+   "type": "string",
+   "enum": [
+    "avatar.move",
+    "avatar.look",
+    "chat.send",
+    "heartbeat"
+   ],
+   "description": "Komut türü — allowlist (docs/contracts/WEBSOCKET.md). Diğer türler COMMAND_UNKNOWN reddi alır."
+  },
+  "schemaVersion": {
+   "const": 1
+  },
+  "sessionId": {
+   "type": "string",
+   "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+   "description": "Bağlantının oturum kimliği; bağlantıyla eşleşmezse SESSION_MISMATCH reddi."
+  },
+  "sentAt": {
+   "type": "string",
+   "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$",
+   "description": "ISO 8601 zaman damgası (istemci saati; sunucu doğrulamaz, gözlemdir)."
+  },
+  "payload": {
+   "type": "object",
+   "description": "Komut türüne özgü yük; tür bazlı kurallar if/then ile aşağıda."
+  }
+ },
+ "allOf": [
+  {
+   "if": {
+    "properties": {
+     "type": {
+      "const": "avatar.move"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+       "forward": {
+        "type": "boolean",
+        "description": "Hareket bayrağı (basılı/tutma semantiği)."
+       },
+       "backward": {
+        "type": "boolean",
+        "description": "Hareket bayrağı (basılı/tutma semantiği)."
+       },
+       "left": {
+        "type": "boolean",
+        "description": "Hareket bayrağı (basılı/tutma semantiği)."
+       },
+       "right": {
+        "type": "boolean",
+        "description": "Hareket bayrağı (basılı/tutma semantiği)."
+       },
+       "up": {
+        "type": "boolean",
+        "description": "Hareket bayrağı (basılı/tutma semantiği)."
+       },
+       "down": {
+        "type": "boolean",
+        "description": "Hareket bayrağı (basılı/tutma semantiği)."
+       },
+       "run": {
+        "type": "boolean",
+        "description": "Koşma bayrağı (AlwaysRun)."
+       },
+       "fly": {
+        "type": "boolean",
+        "description": "Uçuş modu isteği."
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "type": {
+      "const": "avatar.look"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "yaw",
+       "pitch"
+      ],
+      "properties": {
+       "yaw": {
+        "type": "number",
+        "minimum": -1,
+        "maximum": 1,
+        "description": "Dönüş yönü/oranı (-1 sol … +1 sağ); basılı tutma semantiği."
+       },
+       "pitch": {
+        "type": "number",
+        "minimum": -1,
+        "maximum": 1,
+        "description": "Bakış eğimi (-1 aşağı … +1 yukarı); basılı tutma semantiği."
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "type": {
+      "const": "chat.send"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "message"
+      ],
+      "properties": {
+       "message": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1024,
+        "description": "Mesaj içeriği."
+       },
+       "chatType": {
+        "enum": [
+         "Normal",
+         "Whisper",
+         "Shout"
+        ],
+        "description": "Sohbet biçimi (varsayılan Normal)."
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "type": {
+      "const": "heartbeat"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {}
+     }
+    }
+   }
+  }
+ ]
+}

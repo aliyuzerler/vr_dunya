@@ -51,10 +51,52 @@ Bağlantı kurulunca gateway bir **oturum** açar (domain: `AppSession`; kalıc�
 
 `None` (sorun yok) → `Pending` (bağlantı bekleniyor) → `Reconnecting` (deneme sürüyor) → `Aborted` (vazgeçildi). Kapalı oturumda `Aborted`.
 
-## İstemciden sunucuya mesajlar (Faz 02)
+## İstemciden sunucuya mesajlar (Faz 04: komut sözleşmesi)
 
-- **Komut sözleşmesi yoktur** (Faz 04'te `CommandEnvelope` ile gelir). Gönderilen her metin mesajı yalnız oturumun etkinlik damgasını (`lastActivityAt`) tazeler.
-- Bilinmeyen mesajlar **yok sayılır ve çökertmez** (AGENTS.md §5).
+Komut zarfı: `packages/contracts/schemas/v1/commands/command-envelope.schema.json`
+
+```json
+{
+  "commandId": "aabbccdd-1111-4222-8333-777788889900",
+  "type": "chat.send",
+  "schemaVersion": 1,
+  "sessionId": "447eee71-4f3b-4251-b033-71dfde1b1c46",
+  "sentAt": "2026-12-05T12:00:00Z",
+  "payload": { "message": "merhaba", "chatType": "Normal" }
+}
+```
+
+**Allowlist (Faz 04)**: `avatar.move` (bayraklar: forward/backward/left/right/up/down/run/fly — basılı tutma semantiği), `avatar.look` (yaw/pitch: -1..1), `chat.send` (message ≤1024, chatType: Normal/Whisper/Shout), `heartbeat` (boş payload; yalnız etkinlik damgası tazeler). Diğer komut türleri (teleport.request, inventory.request…) sonraki fazlarda.
+
+**İşlem hattı**: JSON çözümleme → allowlist → şema sürümü → **session ownership** (zarftaki sessionId bağlantının oturumuyla eşleşmeli) → tür bazlı payload doğrulama → tür bazlı rate limit → adapter'da yürütme. Kabul edilen komut için ack olayı YOKTUR (sonucu olay akışı taşır); reddedilen her komut sözleşmeli `command.rejected` olayıyla döner.
+
+**Rate limit (oturum+tür başına)**: avatar.move/look 30/sn, chat.send 20/dk, heartbeat 5/sn.
+
+### Red kodları (command.rejected)
+
+| Kod | Anlam |
+|---|---|
+| `MALFORMED_JSON` | Komut geçerli JSON değil |
+| `SCHEMA_VERSION_UNSUPPORTED` | Yalnız v1 desteklenir |
+| `COMMAND_UNKNOWN` | Allowlist dışı komut türü |
+| `SESSION_MISMATCH` | Zarftaki sessionId bağlantıyla eşleşmiyor (komut enjeksiyonu engellenir) |
+| `VALIDATION_FAILED` | Payload alanları geçersiz (tür/aralık/uzunluk) |
+| `RATE_LIMITED` | Komut sınıra ulaştı |
+| `NOT_ACTIVE` | Oturumun canlı grid bağlantısı yok |
+| `EXECUTION_FAILED` | Grid tarafında yürütme hatası |
+
+Bilinmeyen içerik çökertmez (AGENTS.md §5); her zaman sözleşmeli red veya sessiz kabul.
+
+## Sunucudan istemciye olay akışı (Faz 04)
+
+Normalleştirilmiş olaylar (LLUDP paket biçimi İSTEMCİYE SIZMAZ — docs/01 kuralı):
+`session.state` (Faz 02), `world.region.joined`, `chat.message`, `world.avatar.upsert/transform/remove`, `world.object.upsert/remove`, `system.warning|error|info`, `command.rejected`. Şemaları: `schemas/v1/events/`.
+
+**Uygulama durumu (sahte olay üretimi yoktur)**: GERÇEK kaynaklar — SimConnected→region.joined; ChatFromSimulator→chat.message; AvatarUpdate→avatar.upsert/transform; TerseObjectUpdate→avatar.transform (hareket seli); ObjectUpdate→object.upsert; KillObjects→remove (yalnız izlenen localId; UUID uydurulmaz); Disconnected→system.warning(GRID_DISCONNECTED). Şema-ONLY (henüz üretilmez): `teleport.state` (Faz 12), `inventory.changed` (Faz 10). Nesne HAREKET akışı (prim terse) Faz 07'ye.
+
+**Backpressure ve coalescing**: olay kanalı 256 kapasiteli bounded (DropOldest — en eski düşer, en yeni durum korunur); gönderim döngüsü partiyi (≤32) latest-state stratejisiyle katlar: aynı avatar/object için yalnız en yeni olay kalır, sıra korunur. Remove, aynı partide transform'lardan sonra gelirse kazanır.
+
+**Kalp atışı ve reconnect**: her istemci mesajı etkinlik damgasını tazeler; `Gateway:SessionIdleTimeoutSeconds` (900 sn) sessizlikte bağlantıyı kapatır (heartbeat komutu bunu önler). Sunucu HTTP ping çerçevesi 30 sn'de bir. v1 reconnect stratejisi: istemci YENİ oturumla bağlanır (olay tekrarı/resume yok — Faz 05+ değerlendirilir).
 
 ## Bağlantı kapanışı ve boşta kalma
 

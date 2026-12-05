@@ -24,10 +24,11 @@ dotnet run --project services/gateway/src/OpenSimGateway.Api
 ## Test
 
 ```bash
-dotnet test tests/gateway                                # 43 test (DB/grid entegrasyonları SKIP ile raporlanır)
+dotnet test tests/gateway                                # 76 test (DB/grid entegrasyonları SKIP ile raporlanır)
+# Hareket testi öncesi (yerel gridin konum geri-yazımı): bash scripts/dev/opensim-setup.sh reset-positions
 TEST_DATABASE_URL='Host=…' dotnet test tests/gateway      # gerçek PostgreSQL: migration up/down + readiness
 TEST_GRID_LOGIN_URI='http://127.0.0.1:9000/' TEST_GRID_FIRST='Test' TEST_GRID_LAST='Bir' \
-  TEST_GRID_PASSWORD='test1234' dotnet test tests/gateway --filter GridLoginIntegration   # GERÇEK grid login/logout + redaksiyon
+  TEST_GRID_PASSWORD='test1234' dotnet test tests/gateway --filter GridEventBridge   # GERÇEK olay akışı: chat round-trip, iki kullanıcı, hareket
 ```
 
 Test double politikası: uçtan uca WS/REST testleri bellek-içi `InMemorySessionRepository` + etiketli `FakeOpenSimSessionAdapter` kullanır (gerçek davranış iddiası taşımaz); **gerçek** EF/PostgreSQL yolu `MigrationTests` + CI postgres service, **gerçek grid** yolu `GridLoginIntegrationTests` ile doğrulanır (AGENTS.md §9 mock/gerçek ayrımı).

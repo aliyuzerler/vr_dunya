@@ -1,0 +1,100 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://raw.githubusercontent.com/opensim-client/opensim-client/main/packages/contracts/schemas/v1/events/chat-message.schema.json",
+ "title": "OpenSimClient v1 chat.message olayı",
+ "description": "Normalleştirilmiş yerel sohbet mesajı. Uygulama durumu (Faz 04): GERÇEK — LibreMetaverse ChatFromSimulator olayından üretilir (kanal 0 yerel sohbet).",
+ "allOf": [
+  {
+   "$ref": "../event-envelope.schema.json"
+  }
+ ],
+ "type": "object",
+ "properties": {
+  "type": {
+   "const": "chat.message"
+  },
+  "payload": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "from",
+    "fromAgentId",
+    "sourceType",
+    "chatType",
+    "audibleLevel",
+    "message",
+    "position"
+   ],
+   "properties": {
+    "from": {
+     "type": "string",
+     "maxLength": 255,
+     "description": "Gönderenin görünen adı."
+    },
+    "fromAgentId": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+     "description": "Gönderen avatar UUID; sistem mesajlarında null."
+    },
+    "sourceType": {
+     "enum": [
+      "Agent",
+      "Object",
+      "System"
+     ],
+     "description": "Gönderen türü."
+    },
+    "chatType": {
+     "enum": [
+      "Whisper",
+      "Normal",
+      "Shout",
+      "OwnerSay",
+      "RegionSay",
+      "StartTyping",
+      "StopTyping",
+      "Debug"
+     ],
+     "description": "Sohbet biçimi (normalleştirilmiş SL/OpenSim adları)."
+    },
+    "audibleLevel": {
+     "enum": [
+      "Fully",
+      "Barely",
+      "Not"
+     ],
+     "description": "Mesafeye göre işitilebilirlik."
+    },
+    "message": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 1024,
+     "description": "Mesaj içeriği."
+    },
+    "position": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "x",
+      "y",
+      "z"
+     ],
+     "properties": {
+      "x": {
+       "type": "number"
+      },
+      "y": {
+       "type": "number"
+      },
+      "z": {
+       "type": "number"
+      }
+     }
+    }
+   }
+  }
+ }
+}
