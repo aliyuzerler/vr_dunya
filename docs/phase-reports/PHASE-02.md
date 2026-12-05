@@ -83,3 +83,12 @@
   4. ✔ Faz raporu oluşturuldu (bu dosya).
 - Prompt test maddeleri: auth middleware unit/integration ✔ (6 test), health/readiness ✔ (3), migration up/down veya güvenli strateji ✔ (offline up/down + additive-only strateji; gerçek DB CI'da), WS unauthorized/authorized handshake ✔ (3), rate limit ✔ (2).
 - Faz 03 öncesi zorunlu girdi: **test grid profili** (`OPEN_SIM_TEST_PROFILE.md` TBD'si çözülmeli; LibreMetaverse 3.5.0 spike doğrulaması Faz 00'dan hazır).
+
+## 11. Push sonrası CI düzeltmeleri (2026-12-05, ilk GitHub çalıştırması)
+
+İlk CI çalıştırması (github.com/aliyuzerler/vr_dunya) üç işte hata buldu; üçü düzeltildi ve yerelde doğrulandı:
+
+1. **Mobil — `expo-env.d.ts` repoda değildi:** Expo şablonunun .gitignore'u bu tip bildirim dosyasını yok sayıyordu; taze checkout'ta `import '@/global.css'` çözülemiyor (TS2882). Dosya artık takip ediliyor (CI tip kontrolü için gerekli; içerik sabit bir referans direktifi).
+2. **Android — `npm --prefix ... exec expo prebuild` yanlış çalışma dizini:** expo CLI kök dizinden çalışıp "expo is not installed" alıyordu; adım `working-directory: apps/mobile` + `npx expo prebuild` olarak düzeltildi.
+3. **Gateway — `MigrationTests.TableExistsAsync` SQL söz dizimi hatası:** `sql + " AS \"Value\""` birleştirmesi sonu `;` ile biten sorguya uygulanınca PostgreSQL 42601 hatası veriyordu; sorgu tek ifadede (`... ) AS "Value"`) yeniden yazıldı. CI'ın gerçek Postgres'i, sandbox'ın yakalayamadığı bu hatayı yakaladı — sürecin işe yaradığının kanıtı.
+4. **Ek kazanç (bulgu 3'ün araştırmasıyla):** sandbox'ta köksüz PostgreSQL çalıştırma yolu bulundu (zonky embedded-postgres binary'leri, Maven Central; `initdb --auth=trust`). Böylece gerçek DB migration up/down + readiness testleri artık sandbox'ta da koşuyor: **33/33 test gerçek PostgreSQL 16.4 ile geçti** (önceden SKIP eden gerçek-DB testleri dahil).

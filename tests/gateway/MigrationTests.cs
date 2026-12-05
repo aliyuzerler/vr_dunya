@@ -57,6 +57,7 @@ public sealed class MigrationTests(ITestOutputHelper output)
             Assert.Contains("DROP TABLE", down);
             Assert.Contains("sessions", down);
             output.WriteLine($"Down script uzunluğu: {down.Length} karakter; gateway.sessions DROP içeriyor.");
+            output.WriteLine($"Down script tam içerik:{Environment.NewLine}{down}");
         }
     }
 
@@ -101,13 +102,18 @@ public sealed class MigrationTests(ITestOutputHelper output)
 
     private static async Task<bool> TableExistsAsync(GatewayDbContext db)
     {
-        var sql = """
+        // Not: sorgu "Value" takma adıyla BİTEN tek bir ifadedir; "AS \"Value\""
+        // ekini sonda taşıdığımız için sorgunun kendisinde ';' bulunmamalı
+        // (önceki hata: "...);  AS \"Value\"" → 42601 sözdizimi hatası).
+        const string sql = """
             SELECT EXISTS (
                 SELECT 1 FROM information_schema.tables
                 WHERE table_schema = 'gateway' AND table_name = 'sessions'
-            );
+            ) AS "Value"
             """;
-        var exists = await db.Database.SqlQueryRaw<bool>(sql + " AS \"Value\"").FirstAsync();
-        return exists;
+        // Sabit sorgu metni, kullanıcı girdisi içermez (EF1003 bilgilendirmesi buna işaret eder).
+#pragma warning disable EF1003
+        return await db.Database.SqlQueryRaw<bool>(sql).FirstAsync();
+#pragma warning restore EF1003
     }
 }

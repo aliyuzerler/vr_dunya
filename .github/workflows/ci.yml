@@ -105,7 +105,11 @@ jobs:
         run: npm --prefix apps/mobile ci
 
       - name: Expo prebuild (Android native projesi üretimi — CNG)
-        run: npm --prefix apps/mobile exec -- expo prebuild -p android --no-install
+        # Not: npm --prefix ... exec expo CLI'yi kök çalışma dizininden çalıştırır ve
+        # proje bulunamaz ("expo is not installed"); working-directory ile doğru dizinde
+        # çalıştırılır (ilk CI çalıştırmasında tespit edildi).
+        working-directory: apps/mobile
+        run: npx expo prebuild -p android --no-install
 
       - name: Gradle assembleDebug
         working-directory: apps/mobile/android

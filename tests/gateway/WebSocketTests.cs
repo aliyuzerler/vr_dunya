@@ -41,7 +41,8 @@ public sealed class WebSocketTests(ITestOutputHelper output)
         Assert.Equal("session.state", firstEvent.GetProperty("type").GetString());
         Assert.Equal(1, firstEvent.GetProperty("schemaVersion").GetInt32());
         Assert.Equal(sessionId.ToString(), firstEvent.GetProperty("sessionId").GetString());
-        Assert.NotEmpty(firstEvent.GetProperty("eventId").GetString());
+        var eventId = firstEvent.GetProperty("eventId").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(eventId));
         Assert.True(DateTimeOffset.TryParse(firstEvent.GetProperty("occurredAt").GetString(), out _));
 
         // Faz 02'de grid bağlantısı yok (NullAdapter): oturum AwaitingGrid'te açılır ve

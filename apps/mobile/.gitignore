@@ -7,7 +7,8 @@ node_modules/
 .expo/
 dist/
 web-build/
-expo-env.d.ts
+# Not: expo-env.d.ts CI tip kontrolü için repoda tutulur (Expo şablonu
+# aksini önerse de CI ortamında dosya Expo çalıştırılmadan üretilmez).
 
 # Native
 .kotlin/
