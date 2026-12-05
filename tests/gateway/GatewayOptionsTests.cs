@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
-using OpenSimGateway.Options;
+using OpenSimGateway.Api.Options;
 using Xunit;
 
 namespace OpenSimGateway.Tests;

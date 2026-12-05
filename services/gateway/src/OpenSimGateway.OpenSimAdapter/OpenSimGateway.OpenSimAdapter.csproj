@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>OpenSimGateway.OpenSimAdapter</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpenSimGateway.Application\OpenSimGateway.Application.csproj" />
+    <ProjectReference Include="..\OpenSimGateway.Domain\OpenSimGateway.Domain.csproj" />
+  </ItemGroup>
+
+  <!--
+    OpenSimAdapter katmanı: OpenSimulator viewer-protokol (LibreMetaverse) entegrasyonunun
+    yaşam alanı. Faz 02'de yalnız NullOpenSimSessionAdapter vardır (grid bağlantısı yok —
+    Faz 03'te LibreMetaverse adapter'ı gelir). AGENTS.md §9: mock açıkça etiketlenir.
+  -->
+
+</Project>

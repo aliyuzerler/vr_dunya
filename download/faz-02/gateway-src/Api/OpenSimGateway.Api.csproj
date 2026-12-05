@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>OpenSimGateway.Api</RootNamespace>
+    <AssemblyName>OpenSimGateway.Api</AssemblyName>
+    <!-- Sürüm kaynağı: build server veya yerel -p:Version=... ile verilir -->
+    <Version>0.2.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpenSimGateway.Application\OpenSimGateway.Application.csproj" />
+    <ProjectReference Include="..\OpenSimGateway.Domain\OpenSimGateway.Domain.csproj" />
+    <ProjectReference Include="..\OpenSimGateway.Infrastructure\OpenSimGateway.Infrastructure.csproj" />
+    <ProjectReference Include="..\OpenSimGateway.OpenSimAdapter\OpenSimGateway.OpenSimAdapter.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- .NET 10 yerleşik OpenAPI (AddOpenApi/MapOpenApi). Sürüm: Directory.Packages.props -->
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <!-- JWT bearer doğrulama -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <!-- EF migration araçları (dotnet ef) startup projesi için gerekli; yalnız tasarım zamanı -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

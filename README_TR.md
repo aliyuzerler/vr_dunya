@@ -6,24 +6,25 @@ OpenSimulator tabanlı sosyal sanal dünya istemcisi: React Native mobil uygulam
 
 - **Faz 00 tamamlandı (2026-12-05, PASS)** — teknik doğrulama ve kararlar: `docs/phase-reports/PHASE-00.md`, karar kayıtları: `docs/decisions/`. Özet: LibreMetaverse 3.5.0 ailesi .NET 10 spike'ında doğrulandı (prim → GLB hattı çalışıyor); 3D renderer kararı Faz 06 ölçümüne ertelendi (`@react-three/native` npm'de yayında değil — bkz. `references/KAYNAKLAR.md` düzeltme notu); test grid bilgisi `docs/decisions/OPEN_SIM_TEST_PROFILE.md` içinde hâlâ TBD.
 - **Faz 01 tamamlandı (2026-12-05, PASS)** — monorepo iskeleti çalışır durumda: sözleşmeler (8/8 test), mobil (lint+typecheck+format temiz), gateway (13/13 test). Rapor: `docs/phase-reports/PHASE-01.md`.
-- Sıradaki faz: **Faz 02 — Gateway omurgası** (`prompts/02_GATEWAY_OMURGA.md`).
+- **Faz 02 tamamlandı (2026-12-05, PASS)** — gateway omurgası: 5 katmanlı çözüm (Api/Application/Domain/Infrastructure/OpenSimAdapter), JWT doğrulaması + Development-only dev auth, oturum domain modeli + PostgreSQL migration (`gateway.sessions`), WS iskeleti (`/ws` + `session.state`), rate limiting (auth/api/ws), health/readiness. Gateway 33/33, sözleşmeler 11/11 test. Rapor: `docs/phase-reports/PHASE-02.md`.
+- Sıradaki faz: **Faz 03 — OpenSim adapter (LibreMetaverse)** (`prompts/03_...`; test grid bilgisi `docs/decisions/OPEN_SIM_TEST_PROFILE.md` çözülmeli).
 
 ## Depo yapısı
 
 ```
-apps/mobile/           React Native 0.88 + Expo SDK 58 (dev build/CNG), TypeScript strict, Expo Router
-services/gateway/     ASP.NET Core (.NET 10 LTS) — health, OpenAPI, hata zarfı, correlation ID
-packages/contracts/   Versiyonlu JSON Schema (v1) + TS tipleri — WS olayları ve REST hata zarfının tek kaynağı
-tests/gateway/        Gateway xUnit testleri (WebApplicationFactory)
-docs/                 Mimari, kurallar, faz raporları ve karar kayıtları
-prompts/              Faz promptları (MASTER_PROMPT.md ile yönetilir)
-scripts/              Yerel geliştirme scriptleri (scripts/dev/check-all.sh)
-.github/workflows/    CI (contracts + mobile + gateway + android-build)
+apps/mobile/             React Native 0.88 + Expo SDK 58 (dev build/CNG), TypeScript strict, Expo Router
+services/gateway/        ASP.NET Core (.NET 10 LTS) — 5 katmanlı tek servis + PostgreSQL (EF Core migration)
+packages/contracts/     Versiyonlu JSON Schema (v1) + TS tipleri — WS olayları ve REST hata zarfının tek kaynağı
+tests/gateway/          Gateway xUnit testleri (WebApplicationFactory + test double'lar açıkça etiketli)
+docs/                   Mimari, kurallar, faz raporları, karar kayıtları, sözleşme dokümantasyonu (docs/contracts/)
+prompts/                Faz promptları (MASTER_PROMPT.md ile yönetilir)
+scripts/                Yerel geliştirme scriptleri (scripts/dev/check-all.sh)
+.github/workflows/      CI (contracts + mobile + gateway + postgres service + android-build)
 ```
 
 ## Hızlı başlangıç (yeni geliştirici)
 
-Gerekenler: Node ≥ 22.11, JDK 17 + Android SDK (mobil için; Android 15/API 35), .NET 10 SDK (gateway için), macOS+Xcode (iOS build).
+Gerekenler: Node ≥ 22.11, JDK 17 + Android SDK (mobil için; Android 15/API 35), .NET 10 SDK (gateway için), PostgreSQL 16 (gateway kalıcılığı), macOS+Xcode (iOS build).
 
 ```bash
 # Mobil: kurulup lint/typecheck ile doğrulanır
@@ -33,8 +34,9 @@ npm --prefix apps/mobile run lint
 npm --prefix apps/mobile run typecheck
 npm --prefix apps/mobile run start        # Metro geliştirme sunucusu
 
-# Gateway:
-dotnet run --project services/gateway     # http://localhost:5000 — GET /health, GET / (durum), Development'ta /openapi/v1.json
+# Gateway (PostgreSQL'e bağlan; yoksa readiness 503 döner, liveness çalışır):
+dotnet run --project services/gateway/src/OpenSimGateway.Api
+#   GET /health · GET /health/ready · POST /dev/login (Development) · GET /api/v1/sessions (Bearer) · GET /ws
 
 # Sözleşmeler:
 npm --prefix packages/contracts install

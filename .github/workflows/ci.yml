@@ -54,6 +54,24 @@ jobs:
   gateway:
     name: Gateway (ASP.NET Core, .NET 10 LTS)
     runs-on: ubuntu-latest
+    # PostgreSQL service: gerçek DB migration/health entegrasyon testleri
+    # (TEST_DATABASE_URL) sandbox'ta çalışamadığından CI'da çalışır (PHASE-02.md).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: opensim
+          POSTGRES_PASSWORD: ci-test-only
+          POSTGRES_DB: opensim_gateway_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U opensim"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: 'Host=localhost;Port=5432;Database=opensim_gateway_ci;Username=opensim;Password=ci-test-only'
     steps:
       - uses: actions/checkout@v4
 
@@ -62,9 +80,9 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Derleme (Release)
-        run: dotnet build services/gateway/OpenSimGateway.csproj --configuration Release
+        run: dotnet build services/gateway/OpenSimGateway.slnx --configuration Release
 
-      - name: Testler (xUnit)
+      - name: Testler (xUnit; gerçek Postgres ile migration + readiness)
         run: dotnet test tests/gateway/OpenSimGateway.Tests.csproj
 
   android-build:

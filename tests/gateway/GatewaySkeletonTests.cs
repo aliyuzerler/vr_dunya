@@ -15,9 +15,22 @@ namespace OpenSimGateway.Tests;
 /// </summary>
 public sealed class GatewaySkeletonTests
 {
-    private static WebApplicationFactory<Program> CreateFactory(string environment = "Development") =>
+    /// <summary>
+    /// Test imza anahtarı: Development dışı ortamlarda Program.cs gerçek anahtar ister
+    /// ("Gateway prod ortamında Development auth kullanamaz" kabulü). Production fabrikaları
+    /// bu değeri yapılandırmaya koyar.
+    /// </summary>
+    internal const string TestSigningKey = "test-signing-key-0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    internal static WebApplicationFactory<Program> CreateFactory(string environment = "Development") =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
-            b.UseSetting(WebHostDefaults.EnvironmentKey, environment));
+        {
+            b.UseSetting(WebHostDefaults.EnvironmentKey, environment);
+            if (environment != "Development")
+            {
+                b.UseSetting("Auth:SigningKey", TestSigningKey);
+            }
+        });
 
     [Fact]
     public async Task Health_Endpoint_Saglikli_Yanit_Doner()
@@ -110,13 +123,15 @@ public sealed class GatewaySkeletonTests
     }
 
     [Fact]
-    public async Task Uretim_Ortaminda_Dev_Error_Erisilemez_Dir()
+    public async Task Uretim_Ortaminda_Dev_Uclari_Erisilemez_Dir()
     {
         await using var factory = CreateFactory("Production");
         using var client = factory.CreateClient();
 
-        var response = await client.GetAsync("/dev/error");
+        var devError = await client.GetAsync("/dev/error");
+        var devLogin = await client.PostAsJsonAsync("/dev/login", new { username = "devuser", password = "dev-local-pass" });
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, devError.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, devLogin.StatusCode);
     }
 }

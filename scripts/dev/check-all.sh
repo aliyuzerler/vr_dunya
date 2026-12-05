@@ -29,7 +29,7 @@ step "4/5 Mobil: tip kontrolü (TypeScript strict)"
 npm --prefix apps/mobile run typecheck || fail "mobile typecheck"
 
 step "5/5 Gateway: derleme + testler"
-dotnet build services/gateway/OpenSimGateway.csproj || fail "gateway build"
+dotnet build services/gateway/OpenSimGateway.slnx || fail "gateway build"
 dotnet test tests/gateway/OpenSimGateway.Tests.csproj || fail "gateway test"
 
 if [ "$status" -eq 0 ]; then

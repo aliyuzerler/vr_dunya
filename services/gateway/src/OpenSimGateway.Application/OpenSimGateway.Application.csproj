@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>OpenSimGateway.Application</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpenSimGateway.Domain\OpenSimGateway.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Yalnız soyutlamalar: use-case'ler ILogger kullanır, DI/başka hiçbir şeye bağımlı değil -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+  <!--
+    Application katmanı: kullanım senaryoları (use case), repository/port arayüzleri,
+    public DTO'lar. Infrastructure'ı bilmez (DIP); Api tarafından çağrılır.
+  -->
+
+</Project>

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>OpenSimGateway.Infrastructure</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpenSimGateway.Application\OpenSimGateway.Application.csproj" />
+    <ProjectReference Include="..\OpenSimGateway.Domain\OpenSimGateway.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- EF Core 10 + Npgsql (sürümler: Directory.Packages.props) -->
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <!-- Migration scaffold için (dotnet ef); yalnız tasarım zamanı -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <!-- JWT üretimi -->
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <!-- Options + yapılandırma bağlama (classlib'te paylaşılan çerçeveden gelmez) -->
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
+  </ItemGroup>
+
+  <!--
+    Infrastructure katmanı: PostgreSQL kalıcılığı (EF Core), repository implementasyonları,
+    JWT token servisi, Development dev-auth kullanıcı deposu.
+  -->
+
+</Project>

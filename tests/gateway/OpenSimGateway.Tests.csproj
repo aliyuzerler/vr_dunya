@@ -15,7 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\services\gateway\OpenSimGateway.csproj" />
+    <ProjectReference Include="..\..\services\gateway\src\OpenSimGateway.Api\OpenSimGateway.Api.csproj" />
   </ItemGroup>
 
 </Project>

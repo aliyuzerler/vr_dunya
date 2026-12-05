@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>OpenSimGateway.Domain</RootNamespace>
+  </PropertyGroup>
+
+  <!--
+    Domain katmanı: hiçbir paket ve dış katman bağımlılığı yoktur (Clean Architecture).
+    Session domain modeli (Faz 02 Görev 4) burada yaşar.
+  -->
+
+</Project>

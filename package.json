@@ -11,8 +11,9 @@
     "contracts:install": "npm --prefix packages/contracts install",
     "contracts:test": "npm --prefix packages/contracts test",
     "contracts:typecheck": "npm --prefix packages/contracts run typecheck",
-    "gateway:build": "dotnet build services/gateway/OpenSimGateway.csproj",
+    "gateway:build": "dotnet build services/gateway/OpenSimGateway.slnx",
     "gateway:test": "dotnet test tests/gateway/OpenSimGateway.Tests.csproj",
+    "gateway:run": "dotnet run --project services/gateway/src/OpenSimGateway.Api",
     "check": "bash scripts/dev/check-all.sh"
   }
 }

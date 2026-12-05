@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OpenSimGateway.Api/OpenSimGateway.Api.csproj" />
+    <Project Path="src/OpenSimGateway.Application/OpenSimGateway.Application.csproj" />
+    <Project Path="src/OpenSimGateway.Domain/OpenSimGateway.Domain.csproj" />
+    <Project Path="src/OpenSimGateway.Infrastructure/OpenSimGateway.Infrastructure.csproj" />
+    <Project Path="src/OpenSimGateway.OpenSimAdapter/OpenSimGateway.OpenSimAdapter.csproj" />
+  </Folder>
+  <Project Path="../../tests/gateway/OpenSimGateway.Tests.csproj" />
+</Solution>

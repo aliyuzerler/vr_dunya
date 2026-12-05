@@ -123,3 +123,46 @@ test('şemalar draft 2020-12 meta-şemasına derlenebilir (ajv strict dışı de
   assert.equal(typeof validateError, 'function');
   assert.equal(typeof validateEventEnvelope, 'function');
 });
+
+// ── session.state olayı (Faz 02) ────────────────────────────────────────────
+
+const sessionStateSchema = loadSchema(join('events', 'session-state.schema.json'));
+const validateSessionState = ajv.compile(sessionStateSchema);
+
+test('session-state.schema.json: geçerli WS açılış olayı doğrulanır', () => {
+  // Gateway'in WS açılışında gerçekten gönderdiği biçim (gateway WebSocketTests'te doğrulandı)
+  const valid = {
+    eventId: 'f77c82a0-23ce-4991-91cf-c6275d4736a8',
+    type: 'session.state',
+    schemaVersion: 1,
+    sessionId: '447eee71-4f3b-4251-b033-71dfde1b1c46',
+    occurredAt: '2026-12-05T01:37:38.7722516+00:00',
+    payload: { status: 'AwaitingGrid', reconnectState: 'Pending' },
+  };
+  assert.equal(validateSessionState(valid), true, JSON.stringify(validateSessionState.errors));
+});
+
+test('session-state.schema.json: geçersiz status değeri reddedilir', () => {
+  const invalid = {
+    eventId: 'f77c82a0-23ce-4991-91cf-c6275d4736a8',
+    type: 'session.state',
+    schemaVersion: 1,
+    sessionId: null,
+    occurredAt: '2026-12-05T01:37:38Z',
+    payload: { status: 'Connected', reconnectState: 'None' }, // enum dışı değer
+  };
+  assert.equal(validateSessionState(invalid), false);
+});
+
+test('session-state.schema.json: event-envelope sözleşmesini genişletir (allOf ref çözülür)', () => {
+  // Yanlış zarf alanı (eventId UUID değil) allOf üzerinden reddedilmeli
+  const invalidEnvelope = {
+    eventId: 'not-uuid',
+    type: 'session.state',
+    schemaVersion: 1,
+    sessionId: null,
+    occurredAt: '2026-12-05T01:37:38Z',
+    payload: { status: 'Active', reconnectState: 'None' },
+  };
+  assert.equal(validateSessionState(invalidEnvelope), false);
+});

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/opensim-client/opensim-client/main/packages/contracts/schemas/v1/events/session-state.schema.json",
+  "title": "OpenSimClient v1 session.state olayı",
+  "description": "WS bağlantısı açıldığında ve oturum durumu değiştiğinde gateway'in gönderdiği olay. Faz 02'de bağlantı açılışında bir kez gönderilir; durum geçişleri Faz 03+'ta eklenir. Ortak zarf: event-envelope.schema.json.",
+  "allOf": [
+    { "$ref": "../event-envelope.schema.json" }
+  ],
+  "type": "object",
+  "properties": {
+    "type": { "const": "session.state" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reconnectState"],
+      "properties": {
+        "status": {
+          "enum": ["AwaitingGrid", "ConnectingGrid", "Active", "Closed", "Failed"],
+          "description": "Oturum durum makinesi (Domain: SessionStatus). Faz 02'de WS açılışında AlwaysAwaitingGrid: AwaitingGrid."
+        },
+        "reconnectState": {
+          "enum": ["None", "Pending", "Reconnecting", "Aborted"],
+          "description": "Yeniden bağlanma durumu (Domain: ReconnectState). Grid bağlantısı beklenirken Pending, kapalı oturumda Aborted."
+        }
+      }
+    }
+  }
+}
