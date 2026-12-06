@@ -152,6 +152,26 @@ public sealed record DialogReplyCommand : WorldCommand
     public override string Type => "dialog.reply";
 }
 
+/// <summary>
+/// Region'a ışınlan (GERÇEK: Self.TeleportAsync — Faz 12). Durum akışı
+/// teleport.state olayıyla döner (Requested→Progress→Finished/Failed/Cancelled);
+/// komut kabulü teleportun bittiği ANLAMINA gelmez (dürüst onay).
+/// </summary>
+public sealed record TeleportRequestCommand : WorldCommand
+{
+    /// <summary>Hedef region adı (grid'in bildiği sim adı).</summary>
+    public required string Region { get; init; }
+
+    /// <summary>Hedef konum (opsiyonel; verilmezse region varsayılanı).</summary>
+    public double? X { get; init; }
+
+    public double? Y { get; init; }
+
+    public double? Z { get; init; }
+
+    public override string Type => "teleport.request";
+}
+
 /// <summary>Adapter'da komut yürütme sonucu.</summary>
 public enum CommandOutcome
 {

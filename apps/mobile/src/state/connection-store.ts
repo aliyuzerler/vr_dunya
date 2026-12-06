@@ -18,6 +18,7 @@ import { useChatStore } from '@/state/chat-store';
 import { useFriendsStore } from '@/state/friends-store';
 import { applyInventoryEvent, useInventoryStore } from '@/state/inventory-store';
 import { applyInteractionEvent, useInteractionStore } from '@/state/interaction-store';
+import { applyTeleportEvent, useTeleportStore } from '@/state/teleport-store';
 import { useWorldStore } from '@/state/world-store';
 import { avatarInterpolationBuffer } from '@/world/avatar-interpolation';
 
@@ -73,12 +74,32 @@ export function createConnectionStore() {
       applyInventoryEvent(event, useInventoryStore.getState());
       // Etkileşim izleri/diyalog (Faz 11): self animasyon onayı + command.rejected.
       applyInteractionEvent(event, useInteractionStore.getState(), get().selfAgentId);
+      // Teleport faz makinesi (Faz 12): teleport.state → perde/hata kartı.
+      applyTeleportEvent(event, useTeleportStore.getState());
       switch (event.type) {
         case 'session.state': {
           const payload = event.payload as SessionStatePayload;
+          const incomingSessionId = event.sessionId ?? null;
+          // Faz 12 — resume ayrımı: sessionId DEĞİŞTİYSE yeni login'dir → eski
+          // oturumun dünya/sohbet/arkadaşlık/envanter/etkileşim durumu GEÇERSİZ
+          // (eski region entity'leri yeni scene'e KARIŞMAZ — görev §4). Aynı
+          // sessionId (resume) → state KORUNUR; kullanıcı kaldığı yerden devam eder.
+          if (
+            incomingSessionId !== null &&
+            get().sessionId !== null &&
+            incomingSessionId !== get().sessionId
+          ) {
+            useWorldStore.getState().reset();
+            useChatStore.getState().reset();
+            useFriendsStore.getState().reset();
+            useInventoryStore.getState().reset();
+            useInteractionStore.getState().reset();
+            useTeleportStore.getState().reset();
+            avatarInterpolationBuffer.reset();
+          }
           set((state) => ({
             sessionStatus: payload.status,
-            sessionId: event.sessionId ?? state.sessionId,
+            sessionId: incomingSessionId ?? state.sessionId,
             selfAgentId: payload.agentId ?? null,
           }));
           break;
@@ -118,6 +139,7 @@ export function createConnectionStore() {
       useFriendsStore.getState().reset();
       useInventoryStore.getState().reset();
       useInteractionStore.getState().reset();
+      useTeleportStore.getState().reset();
       avatarInterpolationBuffer.reset();
     },
   }));

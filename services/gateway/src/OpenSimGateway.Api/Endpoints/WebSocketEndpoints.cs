@@ -70,14 +70,18 @@ public static class WebSocketEndpoints
             });
             var sink = new ChannelWorldEventSink(channel);
 
-            // Oturum açılır; gerçek grid login'i sırasında gelen olaylar (region.joined…)
-            // kanala kuyruklanır. Login sonucu ilk session.state olayına yansır.
-            // Oturum açılamazsa (ör. kalıcılık hatası — probe bulgusu) WS çöktürülmez;
-            // dürüst kapanış yapılır (istemci yeniden bağlanabilir).
+            // Faz 12 — resume: istemci kopan WS yerine AYNI sessionId ile dönerse
+            // grace süresi içinde grid bağlantısı yeniden kullanılır (logout YOK;
+            // kullanıcı dünyada kaldığı yerden devam eder). sessionId bilinmiyorsa
+            // veya resume edilemiyorsa yeni login (güvenli re-login — prompts/12 §5).
+            var grace = TimeSpan.FromSeconds(gatewayOptions.Value.ReconnectGraceSeconds);
+            var resumeId = SanitizeSessionId(http.Request.Query["sessionId"]);
+
             Domain.Sessions.AppSession session;
+            bool resumed;
             try
             {
-                session = await sessions.OpenSessionAsync(userId.Value, gridId, sink, http.RequestAborted);
+                (session, resumed) = await sessions.ResumeOrOpenSessionAsync(userId.Value, gridId, resumeId, grace, sink, http.RequestAborted);
             }
             catch (Exception ex)
             {
@@ -95,8 +99,17 @@ public static class WebSocketEndpoints
             {
                 // İlk olay: oturum durumu (sözleşme: packages/contracts event-envelope).
                 // Doğrudan gönderilir; kanal akışı bundan sonra başlar (sıra korunur).
+                // reconnectState: resume edilmiş oturumda None (bağlantı sürdü).
                 await SendEventAsync(webSocket, WorldEvent.SessionState(
                     session.Id, session.Status.ToString(), session.ReconnectState.ToString(), session.OpenSimAgentId));
+                if (resumed)
+                {
+                    http.RequestServices.GetRequiredService<ILoggerFactory>()
+                        .CreateLogger("OpenSimGateway.Api.Endpoints.WebSocketEndpoints")
+                        .LogInformation(
+                            "WS resume tamamlandı: SessionId: {SessionId} | Durum: {Status}",
+                            session.Id, session.Status);
+                }
 
                 // Çift döngü: alım (komutlar) + gönderim (olaylar) eşzamanlı çalışır.
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted);
@@ -124,10 +137,20 @@ public static class WebSocketEndpoints
                 // Kanal kapanır: adapter'ın kalan olayları sessizce düşer.
                 channel.Writer.TryComplete();
 
-                // Bağlantı hangi yolla düşerse düşsün: grid logout + oturum kapanır
-                // (idempotent) + komut rate-limit durumu temizlenir.
+                // Faz 12 — suspend/resume: bağış süresi > 0 ise oturum hemen KAPANMAZ;
+                // grace içinde aynı sessionId ile dönülürse grid bağlantısı korunur
+                // (logout yok). Grace 0 = resume kapalı: eski tam kapanış davranışı.
                 commands.ForgetSession(session.Id);
-                await sessions.CloseSessionAsync(session.Id, userId.Value, CancellationToken.None);
+                if (grace > TimeSpan.Zero && session.Status == Domain.Sessions.SessionStatus.Active)
+                {
+                    // Askı: grace içinde dönüş olursa resume (grid bağlantısı korunur).
+                    await sessions.SuspendSessionAsync(session.Id, userId.Value, CancellationToken.None);
+                }
+                else
+                {
+                    // Resume kapalı ya da oturum Active değil: tam kapanış (logout).
+                    await sessions.CloseSessionAsync(session.Id, userId.Value, CancellationToken.None);
+                }
             }
 
             return Results.Empty;
@@ -261,6 +284,15 @@ public static class WebSocketEndpoints
     }
 
     /// <summary>grid sorgu parametresi: boşsa varsayılan; uzunluk/BIÇIM zarfları doğrulanır.</summary>
+    /// <summary>
+    /// Resume oturum kimliği sorgusu (Faz 12): geçerli UUID değilse null (resume yok;
+    /// yeni login). Kimlik ZARFTA değil sorguda taşınır — komut zarflarından ayrı.
+    /// </summary>
+    private static Guid? SanitizeSessionId(string? raw)
+    {
+        return Guid.TryParse(raw?.Trim(), out var id) ? id : null;
+    }
+
     private static string SanitizeGridId(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))

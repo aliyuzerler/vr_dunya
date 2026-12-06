@@ -144,7 +144,7 @@ public sealed class GridLoginIntegrationTests(ITestOutputHelper output)
         output.WriteLine($"Gerçek grid yanlış parola reddi: oturum {sessionId} Failed — sahte başarı yok.");
     }
 
-    private static async Task<(Guid SessionId, JsonElement FirstEvent, WebSocket Ws)> OpenAndReadFirstEventAsync(
+    internal static async Task<(Guid SessionId, JsonElement FirstEvent, WebSocket Ws)> OpenAndReadFirstEventAsync(
         WebApplicationFactory<Program> factory,
         string token)
     {

@@ -47,6 +47,11 @@
      "type": "integer",
      "minimum": 1,
      "description": "Region yüksekliği (opsiyonel; LibreMetaverse Simulator çalışma zamanında X/Y boyutunu bildirir)."
+    },
+    "epoch": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "Region kuşak (epoch) sayacı (Faz 12): her login/region değişiminde artar. İstemci epoch değişiminde eski region entity'lerini temizler; aynı epoch yeniden gelirse reset atlar. Yoksa (Faz 04 olayları) 0 kabul edilir."
     }
    }
   }

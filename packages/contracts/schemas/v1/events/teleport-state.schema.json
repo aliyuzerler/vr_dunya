@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "https://raw.githubusercontent.com/opensim-client/opensim-client/main/packages/contracts/schemas/v1/events/teleport-state.schema.json",
  "title": "OpenSimClient v1 teleport.state olayı",
- "description": "Teleport/region-geçiş durum bildirimi. Uygulama durumu (Faz 04): ŞEMA-ONLY — henüz üretilmez (teleport akışı Faz 12); sahte olay üretimi yapılmaz.",
+ "description": "Teleport/region-geçiş durum bildirimi. Uygulama durumu (Faz 12): GERÇEK — LibreMetaverse Self.TeleportProgress (Start→Requested, Progress, Finished, Failed, Cancelled). Komut: teleport.request; hata ayrımı errorCode ile (Faz 12 Görev 6).",
  "allOf": [
   {
    "$ref": "../event-envelope.schema.json"
@@ -50,6 +50,23 @@
       "null"
      ],
      "additionalProperties": true
+    },
+    "errorCode": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      null,
+      "DESTINATION_FULL",
+      "ACCESS_DENIED",
+      "DESTINATION_NOT_FOUND",
+      "TELEPORT_TIMEOUT",
+      "TELEPORT_UNSUPPORTED",
+      "GRID_UNAVAILABLE",
+      "TELEPORT_FAILED"
+     ],
+     "description": "Yalnız Failed fazında: hata sınıfı (gateway kataloğu — LMV mesaj desenlerinden; PHASE-12 §güvenlik notu)."
     }
    }
   }

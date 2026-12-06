@@ -112,6 +112,11 @@ PY
 
 start_sim() {
   rm -f "$FIFO" "$LOG" && mkfifo "$FIFO"
+  # Kalıcı yazar: FIFO'ya yazar bağlı değilken tail okuma tarafını açamaz,
+  # dotnet hiç başlamaz (temiz açılışta görüldü — Faz 12 düzeltmesi). Uzun bir
+  # sleep süreci yazıcı ucunu açık tutar; komutlar yine FIFO'ya yazılır.
+  (sleep 100000 > "$FIFO" 2>/dev/null &)
+  sleep 0.3
   (LD_LIBRARY_PATH="$GDIPLUS" tail -f "$FIFO" \
     | LD_LIBRARY_PATH="$GDIPLUS" "$DOTNET8/dotnet" "$BIN/OpenSim.dll" -console=basic \
       > "$LOG" 2>&1 &)

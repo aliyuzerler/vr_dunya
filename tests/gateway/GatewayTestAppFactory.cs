@@ -98,6 +98,12 @@ public sealed class FakeOpenSimSessionAdapter : IOpenSimSessionAdapter
     /// <summary>Sonraki komut yürütme sonucu (varsayılan: Accepted).</summary>
     public CommandOutcome NextCommandOutcome { get; set; } = CommandOutcome.Accepted;
 
+    /// <summary>TryResumeGridConnectionAsync'in döndüreceği sonuç (varsayılan: true — bağlantı yaşıyor).</summary>
+    public bool NextResumeResult { get; set; } = true;
+
+    /// <summary>TryResumeGridConnectionAsync'e gelen oturum kimlikleri (resume akışı doğrulaması).</summary>
+    public List<Guid> ResumedSessions { get; } = [];
+
     /// <summary>
     /// Test kancası: Begin sırasında olay havuzuna test olayları yayınlar
     /// (gerçek adapter'ın login sonrası olay akışının yerini alan, bu teste özgü
@@ -120,6 +126,12 @@ public sealed class FakeOpenSimSessionAdapter : IOpenSimSessionAdapter
     {
         EndedSessions.Add(sessionId);
         return Task.CompletedTask;
+    }
+
+    public Task<bool> TryResumeGridConnectionAsync(Guid sessionId, IWorldEventSink events, CancellationToken cancellationToken = default)
+    {
+        ResumedSessions.Add(sessionId);
+        return Task.FromResult(NextResumeResult);
     }
 
     public Task<CommandOutcome> ExecuteCommandAsync(Guid sessionId, WorldCommand command, CancellationToken cancellationToken = default)
@@ -155,6 +167,9 @@ public class RealGridAppFactory : GatewayTestAppFactory
     {
         base.ConfigureWebHost(builder);
         builder.UseSetting("OpenSim:LoginUri", GridLoginUri);
+        // Faz 12: test fabrikasında resume bağışı KAPALI — WS kapanışı tam
+        // kapanıştır (eski davranış; resume akışı kendi testinde açılır).
+        builder.UseSetting("Gateway:ReconnectGraceSeconds", "0");
         if (GridUseFixedCredentials)
         {
             builder.ConfigureServices(services =>
@@ -237,6 +252,9 @@ public class GatewayTestAppFactory : WebApplicationFactory<Program>
 
     public FakeOpenSimSessionAdapter FakeAdapter { get; } = new();
 
+    /// <summary>Faz 12: WS kapanışında resume bağışı (saniye). 0 = resume kapalı (tam kapanış).</summary>
+    public int ReconnectGraceSeconds { get; set; } = 0;
+
     /// <summary>Faz 08: asset içerik kaynağı test double'ı (varsayılan açıksa kullanılır).</summary>
     public bool UseFakeAssetSource { get; set; } = true;
 
@@ -250,6 +268,9 @@ public class GatewayTestAppFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting(WebHostDefaults.EnvironmentKey, "Development");
+        // Faz 12: test fabrikasında resume bağışı varsayılan KAPALI — WS kapanışı tam
+        // kapanıştır. Resume WS testi bu ayarı instance üzerinden açar (> 0).
+        builder.UseSetting("Gateway:ReconnectGraceSeconds", ReconnectGraceSeconds.ToString());
         builder.ConfigureServices(services =>
         {
             // ISessionRepository'yi test double ile değiştir (yukarıdaki etiket notu).

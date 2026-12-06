@@ -46,8 +46,17 @@ export class WorldConnectionController {
       }
     }
     const { wsUrl } = loadAppEnv();
+    // Faz 12 — resume: her açılış/yeniden deneme anında güncel sessionId sorguyla
+    // taşınır (world-socket supplier'ı çağırır). Gateway grace içinde AYNI grid
+    // oturumunu korur (logout yok; world state korunur); sessionId yoksa veya
+    // bağlantı kullanıcı isteğiyle kapatıldıysa (store reset → sessionId null)
+    // sorgusuz → yeni login (güvenli re-login).
     this.socket = new WorldSocket(
-      { url: wsUrl, token: auth.accessToken },
+      {
+        url: wsUrl,
+        token: auth.accessToken,
+        resumeSessionIdSupplier: () => useConnectionStore.getState().sessionId,
+      },
       {
         onStatusChange: (status) => {
           useConnectionStore.getState().setStatus(status);

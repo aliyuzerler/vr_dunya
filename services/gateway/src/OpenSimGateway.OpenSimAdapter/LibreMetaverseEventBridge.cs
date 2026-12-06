@@ -28,12 +28,25 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
 {
     private readonly GridClient _client;
     private readonly Guid _sessionId;
-    private readonly IWorldEventSink _sink;
     private readonly ILogger _logger;
     private readonly IInventoryCacheInvalidator? _inventoryInvalidator;
 
+    /// <summary>
+    /// Olay havuzu. Readonly DEĞİLDİR (Faz 12 — resume): WS yeniden bağlandığında
+    /// <see cref="SetSink"/> ile yeni kanala döner; LMV bağlantısı yaşamaya devam eder.
+    /// </summary>
+    private IWorldEventSink _sink;
+
     /// <summary>localId → (UUID, avatar mı). KillObjects yalnız localId verir; UUID bu tablodan çözülür.</summary>
     private readonly ConcurrentDictionary<uint, (string Id, bool IsAvatar)> _tracked = new();
+
+    /// <summary>
+    /// Region kuşağı (epoch) sayacı (Faz 12 — prompts/12 Görev 4): her SimConnected/
+    /// SimChanged (yeni region: login ya da teleport/crossing) artar. İstemci epoch
+    /// değişiminde eski region entity'lerini temizler; eski region olayları yeni
+    /// scene'e KARIŞMAZ (aynı epoch içinde gelen upsert'ler tek scene'e aittir).
+    /// </summary>
+    private int _regionEpoch;
 
     private int _disposed;
 
@@ -45,6 +58,15 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
         _sink = sink;
         _logger = logger;
         _inventoryInvalidator = inventoryInvalidator;
+    }
+
+    /// <summary>
+    /// Olay havuzunu yeniden bağlar (Faz 12 resume — adapter TryResumeGridConnectionAsync'tan).
+    /// Askıdaki oturumun WS'i yeni kanalla döner; grid bağlantısı ve abonelikler korunur.
+    /// </summary>
+    public void SetSink(IWorldEventSink sink)
+    {
+        _sink = sink;
     }
 
     /// <summary>Olay aboneliklerini bağlar (login ÖNCESİ çağrılır: SimConnected login sırasında gelir).</summary>
@@ -73,6 +95,10 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
         // Etkileşim/animasyon olayları (Faz 11 — GERÇEK: Self yöneticisi).
         _client.Self.ScriptDialog += OnScriptDialog;
         _client.Self.AnimationsChanged += OnAnimationsChanged;
+
+        // Region değişimi + teleport (Faz 12 — GERÇEK: NetworkManager/Self).
+        _client.Network.SimChanged += OnSimChanged;
+        _client.Self.TeleportProgress += OnTeleportProgress;
     }
 
     /// <summary>Abonelikleri kaldırır; izleme tablosu temizlenir.</summary>
@@ -103,6 +129,9 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
 
         _client.Self.ScriptDialog -= OnScriptDialog;
         _client.Self.AnimationsChanged -= OnAnimationsChanged;
+
+        _client.Network.SimChanged -= OnSimChanged;
+        _client.Self.TeleportProgress -= OnTeleportProgress;
         _tracked.Clear();
     }
 
@@ -112,18 +141,82 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
     {
         try
         {
+            // Yeni region bağlantısı (login ya da teleport sonrası): epoch artar —
+            // istemci aynı epoch'ta tekrar gelirse reset atlar (Faz 12).
+            var epoch = Interlocked.Increment(ref _regionEpoch);
             var sim = e.Simulator;
             Publish(WorldEvent.RegionJoined(
                 _sessionId,
                 sim.Name ?? "(isimsiz)",
                 sim.Handle.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 (int)sim.SizeX,
-                (int)sim.SizeY));
+                (int)sim.SizeY,
+                0, // OpenSim region 3B boyut bildirmez; sizeZ bilinmiyor
+                epoch));
         }
         catch (Exception ex)
         {
             // Bilinmeyen olgu çökertmez (AGENTS.md §5)
             _logger.LogDebug(ex, "region.joined olayı üretilirken hata: SessionId: {SessionId}", _sessionId);
+        }
+    }
+
+    /// <summary>
+    /// Region değişimi (teleport/region crossing — Faz 12 Görev 3): yeni simulator
+    /// bağlandı. Eski region'ın iz tablosu TEMİZLENİR (localId uzayı yenisiyle
+    /// çakışır); epoch artışı istemciye yeni scene sinyalidir. region.joined'ı
+    /// SimConnected zaten yayınlar (yeni circuit kurulur); burada yalnız temizlik
+    /// + epoch sayacı yapılır — çift yayın yok.
+    /// </summary>
+    private void OnSimChanged(object? sender, SimChangedEventArgs e)
+    {
+        try
+        {
+            Interlocked.Increment(ref _regionEpoch);
+            _tracked.Clear();
+            _logger.LogInformation(
+                "Region değişti (epoch {Epoch}; eski: {Previous}): SessionId: {SessionId}",
+                Volatile.Read(ref _regionEpoch), e.PreviousSimulator.Name, _sessionId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "SimChanged işlenirken hata: SessionId: {SessionId}", _sessionId);
+        }
+    }
+
+    /// <summary>
+    /// Teleport durum makinesi (Faz 12 Görev 2 — GERÇEK: Self.TeleportProgress):
+    /// LMV TeleportStatus → sözleşme fazları; Failed durumunda hata kodu sınıflaması
+    /// (Görev 6: timeout/full/denied/desteklenmeyen grid ayrımı) adapter kataloğunda.
+    /// </summary>
+    private void OnTeleportProgress(object? sender, TeleportEventArgs e)
+    {
+        try
+        {
+            var phase = e.Status switch
+            {
+                TeleportStatus.Start => "Requested",
+                TeleportStatus.Progress => "Progress",
+                TeleportStatus.Finished => "Finished",
+                TeleportStatus.Failed => "Failed",
+                TeleportStatus.Cancelled => "Cancelled",
+                _ => null,
+            };
+            if (phase is null)
+            {
+                return; // None: bilgi taşımaz, yayınlanmaz
+            }
+
+            var message = e.Message ?? string.Empty;
+            var errorCode = e.Status == TeleportStatus.Failed
+                ? LibreMetaverseSessionAdapter.ClassifyTeleportFailure(message)
+                : null;
+
+            Publish(WorldEvent.TeleportState(_sessionId, phase, message, errorCode));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "teleport.state olayı üretilirken hata: SessionId: {SessionId}", _sessionId);
         }
     }
 

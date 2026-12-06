@@ -1,5 +1,6 @@
 import type { EventEnvelope } from '@opensim-client/contracts';
 
+import { useWorldStore } from '@/state/world-store';
 import { createConnectionStore } from '@/state/connection-store';
 import { avatarInterpolationBuffer } from '@/world/avatar-interpolation';
 
@@ -74,6 +75,40 @@ describe('createConnectionStore', () => {
     const store = createConnectionStore();
     store.getState().setStatus('connecting');
     expect(store.getState().status).toBe('connecting');
+  });
+
+  it('Faz 12 — session.state sessionId DEĞİŞTİYSE yeni logindir: dünya state temizlenir', () => {
+    useWorldStore.getState().reset(); // tekil store: önceki testlerin entities'inden arındır
+    const store = createConnectionStore();
+    store
+      .getState()
+      .applyEvent(envelope('session.state', 'ses-1', { status: 'Active', reconnectState: 'None' }));
+    // Tekil world-store'a bir entity koy (applyEvent dağıtımıyla)
+    store.getState().applyEvent(
+      envelope('world.object.upsert', 'ses-1', {
+        objectId: 'c7a9e1f2-3333-4444-8555-666677778888',
+        localId: 777,
+        pcode: 'Prim',
+        position: { x: 1, y: 2, z: 3 },
+        rotation: { x: 0, y: 0, z: 0, w: 1 },
+        scale: { x: 1, y: 1, z: 1 },
+        parentId: 0,
+      }),
+    );
+    expect(Object.keys(useWorldStore.getState().entities)).toHaveLength(1);
+
+    // AYNI sessionId (resume): reset YOK — sahne korunur (prompts/12 Görev 5).
+    store
+      .getState()
+      .applyEvent(envelope('session.state', 'ses-1', { status: 'Active', reconnectState: 'None' }));
+    expect(Object.keys(useWorldStore.getState().entities)).toHaveLength(1);
+
+    // FARKLI sessionId (yeni login): eski region entity'leri KARIŞMAZ (görev §4).
+    store
+      .getState()
+      .applyEvent(envelope('session.state', 'ses-2', { status: 'Active', reconnectState: 'None' }));
+    expect(Object.keys(useWorldStore.getState().entities)).toHaveLength(0);
+    useWorldStore.getState().reset();
   });
 
   it('reset tüm alanları sıfırlar', () => {

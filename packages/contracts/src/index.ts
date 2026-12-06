@@ -72,6 +72,11 @@ export interface RegionJoinedPayload {
   readonly sizeY: number;
   /** Opsiyonel: LibreMetaverse Simulator çalışma zamanında X/Y boyutunu bildirir. */
   readonly sizeZ?: number;
+  /**
+   * Region kuşak sayacı (Faz 12): her login/region değişiminde artar. İstemci
+   * değişiminde eski region entity'lerini temizler; yoksa (eski olaylar) 0 sayılır.
+   */
+  readonly epoch?: number;
 }
 
 // ── Arkadaşlık olay payload'ları (Faz 09; GERÇEK: LibreMetaverse Friends olayları) ──
@@ -213,13 +218,25 @@ export interface CommandRejectedPayload {
   readonly message: string;
 }
 
-/** teleport.state — ŞEMA-ONLY (Faz 04'te üretilmez; teleport Faz 12). */
+/** teleport.state — Faz 12'den GERÇEK: Self.TeleportProgress. */
 export interface TeleportStatePayload {
   readonly phase: 'Requested' | 'Progress' | 'Finished' | 'Failed' | 'Cancelled';
   readonly message?: string | null;
   readonly targetRegion?: string | null;
   readonly position?: Vector3 | null;
+  /** Yalnız Failed fazında: hata sınıfı (gateway kataloğu). */
+  readonly errorCode?: TeleportErrorCode | null;
 }
+
+/** teleport.state Failed hata sınıfları (Faz 12 Görev 6 — LMV mesaj desenlerinden). */
+export type TeleportErrorCode =
+  | 'DESTINATION_FULL'
+  | 'ACCESS_DENIED'
+  | 'DESTINATION_NOT_FOUND'
+  | 'TELEPORT_TIMEOUT'
+  | 'TELEPORT_UNSUPPORTED'
+  | 'GRID_UNAVAILABLE'
+  | 'TELEPORT_FAILED';
 
 /** inventory.changed — ŞEMA-ONLY (Faz 04'te üretilmez; envanter Faz 10). */
 export interface InventoryChangedPayload {
@@ -264,7 +281,8 @@ export type WorldCommandType =
   | 'avatar.stand'
   | 'avatar.animation.start'
   | 'avatar.animation.stop'
-  | 'dialog.reply';
+  | 'dialog.reply'
+  | 'teleport.request';
 
 /** object.touch — LSL touch event (Faz 11): localId world.object.upsert'ten. */
 export interface ObjectTouchPayload {
@@ -289,6 +307,14 @@ export interface DialogReplyPayload {
   /** Yalnız sunucunun gönderdiği etiket (istemci uydurmaz). */
   readonly buttonLabel: string;
   readonly objectId: string;
+}
+
+/** teleport.request — region'a ışınlan (Faz 12; GERÇEK: Self.TeleportAsync). */
+export interface TeleportRequestPayload {
+  readonly region: string;
+  readonly x?: number;
+  readonly y?: number;
+  readonly z?: number;
 }
 
 /** avatar.move — basılı tutma semantiğinde hareket bayrakları (tümü opsiyonel). */
@@ -330,7 +356,8 @@ export type CommandPayload =
   | ObjectTouchPayload
   | AvatarSitPayload
   | AvatarAnimationPayload
-  | DialogReplyPayload;
+  | DialogReplyPayload
+  | TeleportRequestPayload;
 
 /** Mobil → gateway normalleştirilmiş komut zarfı. */
 export interface CommandEnvelope {

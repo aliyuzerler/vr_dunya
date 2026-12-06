@@ -48,6 +48,7 @@ public sealed class WorldCommandService(
         new("avatar.animation.start", 12, TimeSpan.FromMinutes(1)),
         new("avatar.animation.stop", 12, TimeSpan.FromMinutes(1)),
         new("dialog.reply", 20, TimeSpan.FromMinutes(1)),
+        new("teleport.request", 6, TimeSpan.FromMinutes(1)),
     ];
 
     private const int MaxMessageLength = 1024; // OpenSim yerel sohbet sınırı (1023 bayt)
@@ -141,6 +142,7 @@ public sealed class WorldCommandService(
                 "avatar.animation.start" => ParseAnimation(payloadElement, connectionSessionId, commandId, AnimationCommandKind.Start),
                 "avatar.animation.stop" => ParseAnimation(payloadElement, connectionSessionId, commandId, AnimationCommandKind.Stop),
                 "dialog.reply" => ParseDialogReply(payloadElement, connectionSessionId, commandId),
+                "teleport.request" => ParseTeleportRequest(payloadElement, connectionSessionId, commandId),
                 _ => null, // allowlist tutarsızlığı: güvenli taraf reddi
             };
             if (command is null)
@@ -387,6 +389,62 @@ public sealed class WorldCommandService(
         return kind == AnimationCommandKind.Start
             ? new AvatarAnimationStartCommand { SessionId = sessionId, CommandId = commandId, Animation = animation }
             : new AvatarAnimationStopCommand { SessionId = sessionId, CommandId = commandId, Animation = animation };
+    }
+
+    private const int MaxTeleportRegionLength = 64;
+    private const double TeleportCoordinateLimit = 256_000;
+
+    private static TeleportRequestCommand? ParseTeleportRequest(JsonElement payload, Guid sessionId, Guid commandId)
+    {
+        if (payload.ValueKind != JsonValueKind.Object
+            || !payload.TryGetProperty("region", out var regionElement)
+            || regionElement.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        var region = regionElement.GetString()!.Trim();
+        if (region.Length is < 1 or > MaxTeleportRegionLength)
+        {
+            return null;
+        }
+
+        // Konum opsiyoneldir; verilen eksenler sayısal ve makul aralıkta olmalı.
+        double? ParseAxis(string key)
+        {
+            if (!payload.TryGetProperty(key, out var element) || element.ValueKind == JsonValueKind.Null)
+            {
+                return null;
+            }
+
+            if (element.ValueKind != JsonValueKind.Number
+                || !element.TryGetDouble(out var value)
+                || double.IsNaN(value) || double.IsInfinity(value)
+                || Math.Abs(value) > TeleportCoordinateLimit)
+            {
+                return double.NaN; // geçersiz işaret: aşağıda tümü red olur
+            }
+
+            return value;
+        }
+
+        var x = ParseAxis("x");
+        var y = ParseAxis("y");
+        var z = ParseAxis("z");
+        if (x is double.NaN || y is double.NaN || z is double.NaN)
+        {
+            return null;
+        }
+
+        return new TeleportRequestCommand
+        {
+            SessionId = sessionId,
+            CommandId = commandId,
+            Region = region,
+            X = x,
+            Y = y,
+            Z = z,
+        };
     }
 
     private static DialogReplyCommand? ParseDialogReply(JsonElement payload, Guid sessionId, Guid commandId)

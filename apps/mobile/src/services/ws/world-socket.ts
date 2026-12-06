@@ -63,6 +63,12 @@ export interface WorldSocketOptions {
   readonly url: string;
   readonly token: string;
   readonly socketFactory?: SocketFactory;
+  /**
+   * Faz 12 — resume: her açılış/yeniden deneme anında çağrılır; geçerli bir
+   * sessionId döndürürse sorguyla taşınır (gateway grace içinde aynı grid
+   * oturumunu korur). Null → yeni login (sorgusuz).
+   */
+  readonly resumeSessionIdSupplier?: () => string | null;
   readonly heartbeatIntervalMs?: number;
   readonly reconnectBaseDelayMs?: number;
   readonly reconnectMaxDelayMs?: number;
@@ -201,7 +207,16 @@ export class WorldSocket {
 
   private openSocket(nextStatus: 'connecting' | 'reconnecting'): void {
     this.setStatus(nextStatus);
-    const socket = this.socketFactory(this.options.url, {
+    // Faz 12 — resume sorgusu: yeniden deneme anındaki güncel sessionId (varsa).
+    let url = this.options.url;
+    if (this.options.resumeSessionIdSupplier) {
+      const resumeSessionId = this.options.resumeSessionIdSupplier();
+      if (resumeSessionId !== null && /^[0-9a-fA-F-]{36}$/.test(resumeSessionId)) {
+        const separator = url.includes('?') ? '&' : '?';
+        url = `${url}${separator}sessionId=${encodeURIComponent(resumeSessionId)}`;
+      }
+    }
+    const socket = this.socketFactory(url, {
       Authorization: `Bearer ${this.options.token}`,
     });
     this.socket = socket;

@@ -117,6 +117,11 @@ function objectUpsertToEntity(payload: ObjectUpsertPayload, nowMs: number): Worl
 }
 
 export function createWorldStore() {
+  // Son bilinen region epoch'u (Faz 12): modül başına tekil sayaçla yetinilmez —
+  // store factory başına tutulur (test izolasyonu). Başlangıç -1: ilk
+  // region.joined her zaman reset üretir (epoch 0 dahil).
+  let regionEpoch = -1;
+
   return create<WorldStoreState>()((set, get) => ({
     region: null,
     entities: {},
@@ -131,7 +136,16 @@ export function createWorldStore() {
         sizeZ: payload.sizeZ ?? null,
         spawn: null, // sözleşmede spawn alanı yok (Faz 12 teleport) — bilinmiyor
       };
-      // Yeni region'a giriş: eski region varlıkları geçersizdir.
+      // Faz 12 — region epoch (kuşak) ayrımı: epoch DEĞİŞTİYSE yeni region (login/
+      // teleport/crossing sonrası) → eski region varlıkları geçersizdir, temizlenir.
+      // Aynı epoch yeniden gelirse (resume sonrası tekrar yayın, yinelenen olay)
+      // reset YAPILMAZ — sahne korunur (görev §4: eski/yeni karışması yok).
+      const epoch = typeof payload.epoch === 'number' && payload.epoch >= 0 ? payload.epoch : 0;
+      if (epoch === regionEpoch) {
+        set({ region });
+        return;
+      }
+      regionEpoch = epoch;
       set({ region, entities: {}, stats: emptyStats() });
     },
 
@@ -265,6 +279,7 @@ export function createWorldStore() {
     },
 
     reset() {
+      regionEpoch = -1; // Faz 12: yeni bağlantıda epoch takibi sıfırlanır
       set({ region: null, entities: {}, stats: emptyStats() });
     },
   }));

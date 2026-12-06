@@ -111,7 +111,7 @@ public sealed class WorldEventFlowTests
         var (sessionId, ws) = await ConnectAsync(factory, token);
         using var __ = ws;
 
-        await SendCommandAsync(ws, sessionId, Command(sessionId, "teleport.request", """{"region":"X"}"""));
+        await SendCommandAsync(ws, sessionId, Command(sessionId, "region.cross", """{"region":"X"}"""));
 
         var (_, rejection, _) = await ReadOneEventAsync(ws);
         Assert.Equal("command.rejected", rejection.GetProperty("type").GetString());

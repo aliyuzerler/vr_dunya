@@ -65,6 +65,16 @@ public interface IOpenSimSessionAdapter
     Task EndGridConnectionAsync(Guid sessionId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Askıdaki oturumun grid bağlantısı hâlâ açıksa yeniden kullanılır (Faz 12 —
+    /// prompts/12 Görev 5 resume): LMV bağlantısı KALIR, olay akışı yeni
+    /// <paramref name="events"/> havuzuna döner. Bağlantı yoksa false döner
+    /// (çağıran yeni login akışına düşer — güvenli re-login). Grid logout'u
+    /// yapılmaz; session ownership WorldCommandService'te değil, çağıran
+    /// SessionService'te denetlenmiştir.
+    /// </summary>
+    Task<bool> TryResumeGridConnectionAsync(Guid sessionId, IWorldEventSink events, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Doğrulanmış istemci komutunu oturumun grid bağlantısında yürütür (Faz 04
     /// allowlist: avatar.move / avatar.look / chat.send). Doğrulama ve ownership
     /// kontrolü WorldCommandService'te yapılmıştır; adapter yalnızca yürütür.

@@ -238,10 +238,11 @@ const quat = () => ({ x: 0, y: 0, z: 0, w: 1 });
 
 testEventSchema(
   'region-joined.schema.json',
-  { name: 'TestDunya', handle: '1099511628032000', sizeX: 256, sizeY: 256, sizeZ: 256 },
+  { name: 'TestDunya', handle: '1099511628032000', sizeX: 256, sizeY: 256, sizeZ: 256, epoch: 3 },
   {
     'eksi boyut': { name: 'X', handle: '1', sizeX: -256, sizeY: 256, sizeZ: 256 },
     'eksik alan': { name: 'X', handle: '1', sizeX: 256 },
+    'negatif epoch': { name: 'X', handle: '1', sizeX: 256, sizeY: 256, epoch: -1 },
   },
 );
 
@@ -313,11 +314,18 @@ const validateCommandRejected = testEventSchema(
   { 'bilinmeyen kod': { commandId: 'e1f2a3b4-1111-4222-8333-666677778999', code: 'WHATEVER', message: 'm' } },
 );
 
+// ── Faz 12: teleport/region epoch şemaları ──────────────────────────────────
+// (tek testEventSchema: Ajv şema örneği bir kez derlenir; Failed+errorCode valid örnek)
+
 testEventSchema(
   'teleport-state.schema.json',
-  { phase: 'Requested' },
-  { 'bilinmeyen faz': { phase: 'Begun' } },
+  { phase: 'Failed', message: 'The destination region is full', errorCode: 'DESTINATION_FULL' },
+  {
+    'bilinmeyen faz': { phase: 'Begun' },
+    'bilinmeyen hata kodu': { phase: 'Failed', errorCode: 'MYSTERY' },
+  },
 );
+
 
 testEventSchema(
   'inventory-changed.schema.json',

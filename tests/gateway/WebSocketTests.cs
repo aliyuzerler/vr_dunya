@@ -4,6 +4,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using OpenSimGateway.Application.Ports;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -64,6 +65,55 @@ public sealed class WebSocketTests(ITestOutputHelper output)
         var closed = factory.SessionRepository.FindById(sessionId);
         Assert.NotNull(closed);
         Assert.Equal(Domain.Sessions.SessionStatus.Closed, closed.Status);
+    }
+
+    [Fact]
+    public async Task Faz12_WS_Kopusu_Grace_Icinde_Ayni_SessionId_Ile_Resume_Edilir()
+    {
+        // Grace AÇIK (45 sn): WS düştüğünde oturum kapanmaz, askıya alınır; aynı
+        // sessionId ile yeni WS → grid bağlantısı KORUNUR (resume; yeni login yok).
+        await using var factory = new GatewayTestAppFactory
+        {
+            ReconnectGraceSeconds = 45,
+            FakeAdapter =
+            {
+                NextResult = GridConnectionResult.Connected("11111111-2222-3333-4444-555555555555"),
+                NextResumeResult = true,
+            },
+        };
+        var token = await AuthTests.LoginAsync(factory);
+        var (sessionId, firstEvent, ws) = await OpenAndReadFirstEventAsync(factory, token);
+        var payload = firstEvent.GetProperty("payload");
+        Assert.Equal("Active", payload.GetProperty("status").GetString());
+
+        // Anormal düşüş: istemci dispose → sunucu finally: suspend (logout YOK).
+        ws.Dispose();
+        await Task.Delay(300); // sunucu kapanış yolunun (suspend) işlenmesi
+
+        Assert.Empty(factory.FakeAdapter.EndedSessions); // grid logout çağrılmadı
+        var suspended = factory.SessionRepository.FindById(sessionId);
+        Assert.NotNull(suspended);
+        Assert.Equal(Domain.Sessions.ReconnectState.Pending, suspended.ReconnectState);
+
+        // Yeniden bağlanma: AYNI sessionId sorgusu → resume (endpoint sorgusu).
+        var wsClient = factory.Server.CreateWebSocketClient();
+        wsClient.ConfigureRequest = request => request.Headers.Authorization = $"Bearer {token}";
+        using var cts = new CancellationTokenSource(TestTimeout);
+        using var ws2 = await wsClient.ConnectAsync(
+            new Uri(factory.Server.BaseAddress, $"/ws?sessionId={sessionId}"), cts.Token);
+
+        var buffer = new byte[8192];
+        var received = await ws2.ReceiveAsync(new ArraySegment<byte>(buffer), cts.Token);
+        var resumeEvent = JsonDocument.Parse(System.Text.Encoding.UTF8.GetString(buffer, 0, received.Count)).RootElement;
+        Assert.Equal("session.state", resumeEvent.GetProperty("type").GetString());
+        Assert.Equal(sessionId.ToString(), resumeEvent.GetProperty("sessionId").GetString());
+        Assert.Equal("Active", resumeEvent.GetProperty("payload").GetProperty("status").GetString());
+
+        Assert.Equal(sessionId, Assert.Single(factory.FakeAdapter.ResumedSessions)); // adapter resume
+        Assert.Empty(factory.FakeAdapter.EndedSessions); // hâlâ logout yok
+
+        using var closeCts = new CancellationTokenSource(TestTimeout);
+        await ws2.CloseAsync(WebSocketCloseStatus.NormalClosure, "test bitti", closeCts.Token);
     }
 
     [Fact]

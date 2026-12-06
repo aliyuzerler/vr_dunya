@@ -65,10 +65,28 @@ public sealed record WorldEvent
         Create("session.state", sessionId, new { status, reconnectState, agentId });
 
     public static WorldEvent RegionJoined(Guid sessionId, string name, string handle, int sizeX, int sizeY) =>
-        Create("world.region.joined", sessionId, new { name, handle, sizeX, sizeY });
+        Create("world.region.joined", sessionId, new { name, handle, sizeX, sizeY, sizeZ = (int?)null, epoch = 0 });
 
     public static WorldEvent RegionJoined(Guid sessionId, string name, string handle, int sizeX, int sizeY, int sizeZ) =>
-        Create("world.region.joined", sessionId, new { name, handle, sizeX, sizeY, sizeZ });
+        Create("world.region.joined", sessionId, new { name, handle, sizeX, sizeY, sizeZ, epoch = 0 });
+
+    /// <summary>
+    /// world.region.joined — Faz 12: payload'a <c>epoch</c> eklendi (region kuşağı:
+    /// her login/region değişiminde artar). İstemci epoch değişiminde eski region
+    /// entity'lerini temizler; aynı epoch yeniden gelirse reset atlar (görev §4).
+    /// </summary>
+    public static WorldEvent RegionJoined(Guid sessionId, string name, string handle, int sizeX, int sizeY, int sizeZ, int epoch) =>
+        Create("world.region.joined", sessionId, new { name, handle, sizeX, sizeY, sizeZ, epoch });
+
+    /// <summary>
+    /// teleport.state — Faz 12'den GERÇEK: Self.TeleportProgress. Faz makinesi
+    /// (prompts/12 Görev 2): Requested/Progress/Finished/Failed/Cancelled.
+    /// <paramref name="errorCode"/> yalnız Failed fazında dolu (görev §6 ayrımı:
+    /// DESTINATION_FULL/ACCESS_DENIED/DESTINATION_NOT_FOUND/TELEPORT_TIMEOUT/
+    /// TELEPORT_UNSUPPORTED/GRID_UNAVAILABLE/TELEPORT_FAILED).
+    /// </summary>
+    public static WorldEvent TeleportState(Guid sessionId, string phase, string message, string? errorCode) =>
+        Create("teleport.state", sessionId, new { phase, message, errorCode, targetRegion = (string?)null, position = (object?)null });
 
     public static WorldEvent ChatMessage(
         Guid sessionId,

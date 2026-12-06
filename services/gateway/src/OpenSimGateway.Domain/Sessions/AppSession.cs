@@ -132,6 +132,44 @@ public sealed class AppSession
         LastActivityAt = now;
     }
 
+    /// <summary>
+    /// WS bağlantısı düştü ama grid bağlantısı yaşamaya devam ediyor (Faz 12 —
+    /// prompts/12 Görev 5): oturum yeniden bağlanma (resume) için askıya alınır.
+    /// Kayıt kapanmaz; grace süresi içinde istemci aynı sessionId ile dönerse
+    /// grid oturumu yeniden kullanılır, dolmadıysa zaman aşımı temizliği kapatır.
+    /// </summary>
+    public void Suspend(DateTimeOffset now)
+    {
+        if (Status is SessionStatus.Closed or SessionStatus.Failed)
+        {
+            return; // kapanmış/başarısız oturum askıya alınamaz
+        }
+        ReconnectState = ReconnectState.Pending;
+        LastActivityAt = now;
+    }
+
+    /// <summary>Askıdaki oturum yeniden bağlandı (resume) — bekleyen reconnect temizlenir.</summary>
+    public void MarkResumed(DateTimeOffset now)
+    {
+        if (Status is SessionStatus.Closed or SessionStatus.Failed)
+        {
+            return;
+        }
+        ReconnectState = ReconnectState.None;
+        LastActivityAt = now;
+    }
+
+    /// <summary>
+    /// Askıdaki oturum grace süresi içinde resume edilebilir mi? (Faz 12 —
+    /// yeniden WS bağlantısında bu kontrolle resume ya da yeni login kararı verilir.)
+    /// </summary>
+    public bool IsResumable(TimeSpan grace, DateTimeOffset now)
+    {
+        return Status == SessionStatus.Active
+            && ReconnectState == ReconnectState.Pending
+            && LastActivityAt is { } last && now - last <= grace;
+    }
+
     // ── EF Core yeniden hidratlama için iç erişim ─────────────────────────────
 
     /// <summary>EF Core materializer'ı için; domain kurallarını bypass etmez (yalnız yükleme).</summary>

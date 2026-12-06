@@ -191,7 +191,62 @@ public sealed partial class LibreMetaverseSessionAdapter(
         }
     }
 
-    public Task<CommandOutcome> ExecuteCommandAsync(
+    /// <summary>
+    /// Askıdaki oturumun grid bağlantısını yeniden kullanır (Faz 12 — prompts/12
+    /// Görev 5 resume): LMV bağlantısı ve olay abonelikleri KORUNUR, olay akışı
+    /// yeni havuza döner. WS koptuğunda EndGridConnectionAsync ÇAĞRILMAMIŞTIR
+    /// (SessionService suspend kullanır); bağlantı yoksa false (yeni login gerekir).
+    /// </summary>
+    public Task<bool> TryResumeGridConnectionAsync(Guid sessionId, IWorldEventSink events, CancellationToken cancellationToken = default)
+    {
+        if (!_sessions.TryGetValue(sessionId, out var session))
+        {
+            logger.LogInformation("Resume yok: canlı grid bağlantısı bulunamadı: SessionId: {SessionId}", sessionId);
+            return Task.FromResult(false);
+        }
+
+        session.Bridge.SetSink(events);
+        logger.LogInformation("Oturum resume edildi (grid bağlantısı korundu): SessionId: {SessionId}", sessionId);
+        return Task.FromResult(true);
+    }
+
+    /// <summary>
+    /// Teleport başarısızlık mesajını sözleşmeli hata koduna çevirir (Faz 12 Görev 6).
+    /// LMV/grid mesajı serbest metindir; bilinen desenler sözleşmeli kodlara
+    /// eşlenir, kalanı TELEPORT_FAILED. Heuristik olduğunu PHASE-12 §güvenlik
+    /// notlar — gerçek grid mesajları env-gated testlerle rafine edilir.
+    /// </summary>
+    internal static string ClassifyTeleportFailure(string message)
+    {
+        var m = (message ?? string.Empty).ToLowerInvariant();
+        if (m.Contains("full"))
+        {
+            return "DESTINATION_FULL";
+        }
+        if (m.Contains("denied") || m.Contains("banned") || m.Contains("no access"))
+        {
+            return "ACCESS_DENIED";
+        }
+        if (m.Contains("not found") || m.Contains("no region") || m.Contains("unknown region") || m.Contains("unable to find"))
+        {
+            return "DESTINATION_NOT_FOUND";
+        }
+        if (m.Contains("timed out") || m.Contains("timeout"))
+        {
+            return "TELEPORT_TIMEOUT";
+        }
+        if (m.Contains("not supported") || m.Contains("unsupported"))
+        {
+            return "TELEPORT_UNSUPPORTED";
+        }
+        if (m.Contains("grid") || m.Contains("login"))
+        {
+            return "GRID_UNAVAILABLE";
+        }
+        return "TELEPORT_FAILED";
+    }
+
+    public async Task<CommandOutcome> ExecuteCommandAsync(
         Guid sessionId,
         WorldCommand command,
         CancellationToken cancellationToken = default)
@@ -200,7 +255,7 @@ public sealed partial class LibreMetaverseSessionAdapter(
         // WorldCommandService'te kontrol edildi; burada oturum kaynağı aranır).
         if (!_sessions.TryGetValue(sessionId, out var session))
         {
-            return Task.FromResult(CommandOutcome.NotActive);
+            return CommandOutcome.NotActive;
         }
 
         try
@@ -221,6 +276,7 @@ public sealed partial class LibreMetaverseSessionAdapter(
                 AvatarAnimationStartCommand start => ExecuteAnimation(session.Client, start.Animation, start: true),
                 AvatarAnimationStopCommand stop => ExecuteAnimation(session.Client, stop.Animation, start: false),
                 DialogReplyCommand reply => ExecuteDialogReply(session.Client, reply),
+                TeleportRequestCommand teleport => await ExecuteTeleportAsync(session.Client, teleport, cancellationToken),
                 _ => CommandOutcome.Unsupported,
             };
             if (outcome == CommandOutcome.Accepted)
@@ -230,14 +286,14 @@ public sealed partial class LibreMetaverseSessionAdapter(
                     "Komut yürütüldü: SessionId: {SessionId} | Tür: {Type}",
                     sessionId, command.Type);
             }
-            return Task.FromResult(outcome);
+            return outcome;
         }
         catch (Exception ex)
         {
             logger.LogWarning(
                 "Komut yürütme hatası: SessionId: {SessionId} | Tür: {Type} | İstisna tipi: {ExceptionType}",
                 sessionId, command.Type, ex.GetType().Name);
-            return Task.FromResult(CommandOutcome.Failed);
+            return CommandOutcome.Failed;
         }
     }
 
@@ -388,6 +444,37 @@ public sealed partial class LibreMetaverseSessionAdapter(
         // (buttonLabel doğrulamada sunucu diyalogundan gelen etiketle eşleşir).
         client.Self.ReplyToScriptDialog(command.Channel, command.ButtonIndex, command.ButtonLabel, new UUID(command.ObjectId));
         return CommandOutcome.Accepted;
+    }
+
+    /// <summary>
+    /// Teleport (Faz 12 — GERÇEK: Self.TeleportAsync). Komut kabulü yalnızca
+    /// isteğin grid'e iletildiği ANLAMINA gelir; teleportun kendisi teleport.state
+    /// olay akışıyla bildirilir (Requested→Progress→Finished/Failed/Cancelled) —
+    /// sahte "varıldı" üretilemez. 30 sn komut tavanı: donanım kilidi olmadan WS
+    /// alım döngüsü bloklanmaz (timeoutta istemci TELEPORT_TIMEOUT... hayır:
+    /// LMV kendi zaman aşımını TeleportProgress(Failed) ile bildirir; buradaki
+    /// tavan yalnızca savunma amaçlıdır ve Failed olarak sonuçlanır).
+    /// </summary>
+    private static async Task<CommandOutcome> ExecuteTeleportAsync(GridClient client, TeleportRequestCommand command, CancellationToken cancellationToken)
+    {
+        var position = new Vector3(
+            (float)(command.X ?? 128),
+            (float)(command.Y ?? 128),
+            (float)(command.Z ?? 20));
+        var region = command.Region;
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(30));
+        try
+        {
+            await client.Self.TeleportAsync(region, position, timeoutCts.Token).ConfigureAwait(false);
+            return CommandOutcome.Accepted;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Komut tavanı doldu; LMV ayrıca TeleportProgress(Failed) bildirir.
+            return CommandOutcome.Failed;
+        }
     }
 
     /// <summary>Test gözlemi (InternalsVisibleTo): canlı grid oturum sayısı.</summary>

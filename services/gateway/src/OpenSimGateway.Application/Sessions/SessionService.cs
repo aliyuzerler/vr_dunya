@@ -95,6 +95,138 @@ public sealed class SessionService(
     }
 
     /// <summary>
+    /// WS bağlantısı düştü ama grid bağlantısı yaşamaya devam ediyor (Faz 12 —
+    /// prompts/12 Görev 5): oturum hemen KAPANMAZ; grace süresi içinde aynı
+    /// sessionId ile dönülürse resume edilir. Grace'i aşan askılar tembelce
+    /// kapatılır (aşağıdaki sweep — her WS açılışı ve resume denemesinde).
+    /// </summary>
+    public async Task SuspendSessionAsync(Guid sessionId, Guid ownerAppUserId, CancellationToken cancellationToken = default)
+    {
+        AppSession? session = null;
+        try
+        {
+            session = await repository.FindForOwnerAsync(sessionId, ownerAppUserId, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Oturum kalıcılıktan okunamadı (suspend yine denenir): SessionId: {SessionId}", sessionId);
+        }
+
+        if (session is null)
+        {
+            return; // bilinmeyen/yetkisiz oturum: sessizce bırak
+        }
+
+        session.Suspend(DateTimeOffset.UtcNow);
+        try
+        {
+            await repository.SaveAsync(cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Suspend kalıcılığa yazılamadı: SessionId: {SessionId}", sessionId);
+        }
+
+        logger.LogInformation(
+            "Oturum askıya alındı (grace içinde resume edilebilir): SessionId: {SessionId} | AppUserId: {AppUserId}",
+            sessionId, ownerAppUserId);
+    }
+
+    /// <summary>
+    /// WS açılışı (Faz 12): verilen sessionId resume edilebilirse grid bağlantısı
+    /// KORUNARAK yeniden kullanılır (resume = true); edilemiyorsa (yok/sahip değil/
+    /// grace aşımı/bağlantı düşmüş) yeni oturum açılır (resume = false — güvenli
+    /// re-login). Grace aşımı askılar da burada kapatılır (tembil sweep).
+    /// </summary>
+    public async Task<(AppSession Session, bool Resumed)> ResumeOrOpenSessionAsync(
+        Guid appUserId,
+        string openSimGridId,
+        Guid? resumeSessionId,
+        TimeSpan reconnectGrace,
+        IWorldEventSink events,
+        CancellationToken cancellationToken = default)
+    {
+        if (resumeSessionId is { } resumeId && reconnectGrace > TimeSpan.Zero)
+        {
+            var grace = reconnectGrace;
+            var now = DateTimeOffset.UtcNow;
+            await SweepExpiredSuspendedAsync(appUserId, grace, now, cancellationToken).ConfigureAwait(false);
+
+            AppSession? candidate = null;
+            try
+            {
+                candidate = await repository.FindForOwnerAsync(resumeId, appUserId, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Resume adayı okunamadı; yeni oturum açılacak: SessionId: {SessionId}", resumeId);
+            }
+
+            if (candidate is not null && candidate.IsResumable(grace, now))
+            {
+                var resumed = await openSimAdapter.TryResumeGridConnectionAsync(resumeId, events, cancellationToken).ConfigureAwait(false);
+                if (resumed)
+                {
+                    candidate.MarkResumed(now);
+                    try
+                    {
+                        await repository.SaveAsync(cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogWarning(ex, "Resume kalıcılığa yazılamadı (oturum yine resume edildi): SessionId: {SessionId}", resumeId);
+                    }
+
+                    logger.LogInformation(
+                        "Oturum RESUME edildi (grid bağlantısı korundu): SessionId: {SessionId} | AppUserId: {AppUserId}",
+                        resumeId, appUserId);
+                    return (candidate, true);
+                }
+
+                // Adapter'da bağlantı yok: askı boş — gerçek kapanış + yeni login.
+                await CloseSessionAsync(resumeId, appUserId, cancellationToken).ConfigureAwait(false);
+                logger.LogInformation("Resume başarısız (grid bağlantısı yok); yeni oturum açılıyor: SessionId: {SessionId}", resumeId);
+            }
+        }
+
+        var session = await OpenSessionAsync(appUserId, openSimGridId, events, cancellationToken).ConfigureAwait(false);
+        return (session, false);
+    }
+
+    /// <summary>
+    /// Grace'i aşmış askıda oturumları kapatır (grid logout dahil — kimlik
+    /// sızıntısı/oturum sızıntısı yok: prompts/12 "Session/credential leak yok").
+    /// Tembil temizlik: yeni WS açılışlarında çağrılır.
+    /// </summary>
+    private async Task SweepExpiredSuspendedAsync(Guid appUserId, TimeSpan grace, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<AppSession> suspended;
+        try
+        {
+            suspended = (await repository.ListForOwnerAsync(appUserId, cancellationToken: cancellationToken).ConfigureAwait(false))
+                .Where(s => s.Status == SessionStatus.Active && s.ReconnectState == ReconnectState.Pending)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Askı sweep'i okunamadı (atlandı): AppUserId: {AppUserId}", appUserId);
+            return;
+        }
+
+        foreach (var session in suspended)
+        {
+            // Grace içinde olanlar değil, yalnız AŞMIŞ olanlar kapanır.
+            if (session.IsResumable(grace, now))
+            {
+                continue;
+            }
+
+            logger.LogInformation("Grace aşımı: askıda oturum kapatılıyor: SessionId: {SessionId}", session.Id);
+            await CloseSessionAsync(session.Id, appUserId, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// Oturumu kapatır (WS bağlantısı düştüğünde çağrılır): önce grid oturumu
     /// düzgünce kapatılır (LibreMetaverse logout — docs/03 "Logout / session
     /// cleanup" P0), sonra oturum kaydı Closed yapılır. Grid logout'u ve kalıcılık

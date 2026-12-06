@@ -170,6 +170,40 @@ export const strings = {
       unknown: 'Beklenmeyen hata.',
     },
   },
+  teleport: {
+    panelTitle: 'Işınlanma',
+    regionLabel: 'Hedef region',
+    regionPlaceholder: 'Region adı',
+    positionHint: 'Konum opsiyonel (x/y/z boşsa region varsayılanı)',
+    send: 'Işınlan',
+    curtainTitle: 'Işınlanıyor…',
+    curtainTarget: (region: string) => `Hedef: ${region}`,
+    curtainBody: 'Teleport tamamlanana kadar dünya yüklenecek; kısa bir perde göreceksin.',
+    failedTitle: 'Işınlanma başarısız',
+    cancelledTitle: 'Işınlanma iptal edildi',
+    arrivedTitle: 'Varıldı',
+    retry: 'Yeniden dene',
+    backToLobby: 'Lobiye dön',
+    dismiss: 'Tamam',
+    errorText: (code: string) => {
+      switch (code) {
+        case 'DESTINATION_FULL':
+          return 'Hedef region dolu (DESTINATION_FULL).';
+        case 'ACCESS_DENIED':
+          return 'Hedef regiona erişimin yok (ACCESS_DENIED).';
+        case 'DESTINATION_NOT_FOUND':
+          return 'Hedef region bulunamadı (DESTINATION_NOT_FOUND).';
+        case 'TELEPORT_TIMEOUT':
+          return 'Işınlanma zaman aşımına uğradı (TELEPORT_TIMEOUT).';
+        case 'TELEPORT_UNSUPPORTED':
+          return 'Bu ışınlanma türü desteklenmiyor (TELEPORT_UNSUPPORTED).';
+        case 'GRID_UNAVAILABLE':
+          return 'Grid şu anda erişilemiyor (GRID_UNAVAILABLE).';
+        default:
+          return 'Işınlanma gerçekleştirilemedi (TELEPORT_FAILED).';
+      }
+    },
+  },
   interaction: {
     title: 'Etkileşim',
     unavailable: 'Etkileşim için bağlı ve aktif oturum gerekir.',

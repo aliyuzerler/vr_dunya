@@ -71,7 +71,7 @@ public sealed class WorldCommandServiceTests
     }
 
     [Theory]
-    [InlineData("teleport.request")]  // allowlist dışı (Faz 12)
+    [InlineData("region.cross")]  // allowlist dışı (var olmayan tür)
     [InlineData("inventory.request")] // allowlist dışı (Faz 10)
     [InlineData("avatar.jump")]        // hiç olmayan tür
     public async Task Allowlist_Disı_Komut_CommandUnknown_Reddi(string type)

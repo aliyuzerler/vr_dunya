@@ -7,6 +7,7 @@ import { ScreenContainer } from '@/components/screen-container';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { InteractionPanel } from '@/components/world/interaction-panel';
+import { TeleportPanel } from '@/components/world/teleport-panel';
 import { MovementHud } from '@/components/world/movement-hud';
 import { RegionMinimap } from '@/components/world/region-minimap';
 import { Spacing } from '@/constants/theme';
@@ -120,6 +121,8 @@ export default function WorldScreen() {
       ) : (
         <InteractionPanel sessionActive={false} selfAgentId={selfAgentId} />
       )}
+
+      <TeleportPanel sessionActive={sessionActive} />
 
       {lastNotice !== null ? (
         <ThemedView type="backgroundSelected" style={styles.card} testID="world-notice">

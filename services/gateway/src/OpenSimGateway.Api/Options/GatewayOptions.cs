@@ -20,6 +20,15 @@ public sealed class GatewayOptions
     [Range(15, 86_400)]
     public int SessionIdleTimeoutSeconds { get; init; } = 900;
 
+    /// <summary>
+    /// WS koptuktan sonra oturumun resume edilebilir olduğu bağış süresi (saniye,
+    /// Faz 12 — prompts/12 Görev 5). Bu süre içinde aynı sessionId ile dönülürse
+    /// grid bağlantısı yeniden kullanılır (resume); dolarsa grid logout'u yapılır
+    /// ve istemciye yeni login (re-login) akışı gerekir. 0 = resume kapalı.
+    /// </summary>
+    [Range(0, 3_600)]
+    public int ReconnectGraceSeconds { get; init; } = 45;
+
     // Not (Faz 03): GridLoginUri ve MaxConcurrentSessions "OpenSim" bölümüne taşındı
     // (OpenSimAdapter.OpenSimAdapterOptions) — grid bağlantısı adapter'ın kendi
     /// yapılandırma alanıdır; katman sınırı (Api → adapter) gereği.
