@@ -319,4 +319,122 @@ public sealed class WorldCommandServiceTests
         Assert.Equal("RATE_LIMITED", lastCode);
         Assert.Equal(5, fake.ExecutedCommands.Count);
     }
+
+    // ── Faz 11: etkileşim/animasyon komutları ─────────────────────────────────
+
+    [Fact]
+    public async Task Gecerli_Touch_Komutu_LocalId_Ile_Accepted()
+    {
+        var fake = new FakeOpenSimSessionAdapter();
+        using var service = new WorldCommandService(fake, NullLogger<WorldCommandService>.Instance);
+
+        var result = await service.ProcessAsync(SessionId, CommandJson("object.touch", """{"objectLocalId":123456}"""));
+
+        Assert.True(result.Accepted);
+        var touch = Assert.IsType<ObjectTouchCommand>(Assert.Single(fake.ExecutedCommands));
+        Assert.Equal(123456u, touch.ObjectLocalId);
+    }
+
+    [Fact]
+    public async Task Sit_Komutu_Nesne_Hedefli_Ve_Zemin_Olarak_Accepted()
+    {
+        var fake = new FakeOpenSimSessionAdapter();
+        using var service = new WorldCommandService(fake, NullLogger<WorldCommandService>.Instance);
+
+        var targetId = Guid.NewGuid();
+        var sit = await service.ProcessAsync(SessionId, CommandJson("avatar.sit", $$"""{"objectId":"{{targetId}}"}"""));
+        var ground = await service.ProcessAsync(SessionId, CommandJson("avatar.sit", "{}"));
+        var stand = await service.ProcessAsync(SessionId, CommandJson("avatar.stand", "{}"));
+
+        Assert.True(sit.Accepted);
+        Assert.True(ground.Accepted);
+        Assert.True(stand.Accepted);
+        Assert.Collection(fake.ExecutedCommands.Cast<WorldCommand>(),
+            first => Assert.Equal(targetId, Assert.IsType<AvatarSitCommand>(first).ObjectId),
+            second => Assert.Null(Assert.IsType<AvatarSitCommand>(second).ObjectId),
+            third => Assert.IsType<AvatarStandCommand>(third));
+    }
+
+    [Fact]
+    public async Task Animasyon_Komutu_Katalog_Ici_Adlarla_Accepted()
+    {
+        var fake = new FakeOpenSimSessionAdapter();
+        using var service = new WorldCommandService(fake, NullLogger<WorldCommandService>.Instance);
+
+        var start = await service.ProcessAsync(SessionId, CommandJson("avatar.animation.start", """{"animation":"wave"}"""));
+        var stop = await service.ProcessAsync(SessionId, CommandJson("avatar.animation.stop", """{"animation":"dance"}"""));
+
+        Assert.True(start.Accepted);
+        Assert.True(stop.Accepted);
+        Assert.Collection(fake.ExecutedCommands.Cast<WorldCommand>(),
+            first => Assert.Equal("wave", Assert.IsType<AvatarAnimationStartCommand>(first).Animation),
+            second => Assert.Equal("dance", Assert.IsType<AvatarAnimationStopCommand>(second).Animation));
+    }
+
+    [Fact]
+    public async Task Animasyon_Katalog_Disi_Ad_Reddilir()
+    {
+        var fake = new FakeOpenSimSessionAdapter();
+        using var service = new WorldCommandService(fake, NullLogger<WorldCommandService>.Instance);
+
+        // İzinli set dışı: ham UUID veya bilinmeyen ad — istemci keyfi animasyon enjekte edemez.
+        var result = await service.ProcessAsync(SessionId, CommandJson("avatar.animation.start", """{"animation":"backflip"}"""));
+
+        Assert.False(result.Accepted);
+        Assert.Equal("VALIDATION_FAILED", result.RejectionCode);
+        Assert.Empty(fake.ExecutedCommands);
+    }
+
+    [Fact]
+    public async Task Dialog_Reply_Gecerli_Alandlarla_Accepted()
+    {
+        var fake = new FakeOpenSimSessionAdapter();
+        using var service = new WorldCommandService(fake, NullLogger<WorldCommandService>.Instance);
+
+        var objectId = Guid.NewGuid();
+        var result = await service.ProcessAsync(SessionId, CommandJson("dialog.reply",
+            $$"""{"channel":-1234567,"buttonIndex":1,"buttonLabel":"Evet","objectId":"{{objectId}}"}"""));
+
+        Assert.True(result.Accepted);
+        var reply = Assert.IsType<DialogReplyCommand>(Assert.Single(fake.ExecutedCommands));
+        Assert.Equal(-1234567, reply.Channel);
+        Assert.Equal(1, reply.ButtonIndex);
+        Assert.Equal("Evet", reply.ButtonLabel);
+        Assert.Equal(objectId, reply.ObjectId);
+    }
+
+    [Fact]
+    public async Task Dialog_Reply_Gecersiz_Alandlar_Reddilir()
+    {
+        var fake = new FakeOpenSimSessionAdapter();
+        using var service = new WorldCommandService(fake, NullLogger<WorldCommandService>.Instance);
+
+        // Buton sırası aralık dışı (0..31); etiket boş; objectId geçersiz — hepsi red.
+        var outOfRange = await service.ProcessAsync(SessionId, CommandJson("dialog.reply", $$"""{"channel":0,"buttonIndex":99,"buttonLabel":"x","objectId":"{{Guid.NewGuid()}}"}"""));
+        var emptyLabel = await service.ProcessAsync(SessionId, CommandJson("dialog.reply", $$"""{"channel":0,"buttonIndex":0,"buttonLabel":"","objectId":"{{Guid.NewGuid()}}"}"""));
+        var badObject = await service.ProcessAsync(SessionId, CommandJson("dialog.reply", """{"channel":0,"buttonIndex":0,"buttonLabel":"x","objectId":"not-a-uuid"}"""));
+
+        Assert.False(outOfRange.Accepted);
+        Assert.False(emptyLabel.Accepted);
+        Assert.False(badObject.Accepted);
+        Assert.All(new[] { outOfRange, emptyLabel, badObject }, r => Assert.Equal("VALIDATION_FAILED", r.RejectionCode));
+        Assert.Empty(fake.ExecutedCommands);
+    }
+
+    [Fact]
+    public async Task Touch_Rate_Limit_10_Dk_Uygulanir()
+    {
+        var fake = new FakeOpenSimSessionAdapter();
+        using var service = new WorldCommandService(fake, NullLogger<WorldCommandService>.Instance);
+
+        var results = new List<CommandProcessingResult>();
+        for (var i = 0; i < 11; i++)
+        {
+            results.Add(await service.ProcessAsync(SessionId, CommandJson("object.touch", $$"""{"objectLocalId":{{i + 1}}}""")));
+        }
+
+        Assert.Equal(10, results.Count(r => r.Accepted));
+        var rejected = Assert.Single(results.Where(r => !r.Accepted));
+        Assert.Equal("RATE_LIMITED", rejected.RejectionCode);
+    }
 }

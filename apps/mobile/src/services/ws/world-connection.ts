@@ -21,10 +21,11 @@ export class WorldConnectionController {
   /**
    * Bağlı WS üzerinden allowlist komutu gönderir (Faz 08: avatar.move/look
    * HUD hattı). Bağlantı/oturum hazır değilken sessizce yoksayılır —
-   * WorldSocket zaten günlükler; sahte başarı üretilmez.
+   * WorldSocket zaten günlükler; sahte başarı üretilmez. Gönderilirse zarfın
+   * commandId'si döner (Faz 11 pending izleme; gönderilemediyse null).
    */
-  sendCommand(type: WorldCommandType, payload: CommandPayload): void {
-    this.socket?.sendCommand(type, payload);
+  sendCommand(type: WorldCommandType, payload: CommandPayload): string | null {
+    return this.socket?.sendCommand(type, payload) ?? null;
   }
 
   /**

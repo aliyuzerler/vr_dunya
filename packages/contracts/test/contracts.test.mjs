@@ -325,6 +325,28 @@ testEventSchema(
   { 'bilinmeyen tur': { kind: 'Deleted' } },
 );
 
+// ── Faz 11: etkileşim/animasyon olayları ─────────────────────────────────────
+
+testEventSchema(
+  'world-avatar-animation.schema.json',
+  { avatarId: '1d5f67b7-63e8-488f-9b06-3301e244345e', animations: ['wave', '8f8c1d2e-1111-4222-8333-444455556666'] },
+  {
+    'bos animations': { avatarId: '1d5f67b7-63e8-488f-9b06-3301e244345e', animations: [] },
+    'gecersiz avatarId': { avatarId: 'not-uuid', animations: ['wave'] },
+    'cok uzun animasyon': { avatarId: '1d5f67b7-63e8-488f-9b06-3301e244345e', animations: ['x'.repeat(65)] },
+  },
+);
+
+testEventSchema(
+  'world-object-dialog.schema.json',
+  { channel: -1234567, message: 'Ödeme onayı?', objectName: 'Terminal', objectId: '9a9d2e3f-1111-4222-8333-555566667777', buttons: ['Evet', 'İptal'] },
+  {
+    'bos buton etiketi': { channel: 0, message: 'm', objectName: 'o', objectId: '9a9d2e3f-1111-4222-8333-555566667777', buttons: [''] },
+    'eksik buttons': { channel: 0, message: 'm', objectName: 'o', objectId: '9a9d2e3f-1111-4222-8333-555566667777' },
+    'gecersiz objectId': { channel: 0, message: 'm', objectName: 'o', objectId: 'nope', buttons: ['x'] },
+  },
+);
+
 // ── Faz 09: arkadaşlık olayları + komutları ──────────────────────────────────
 
 const friendId = '8f8c1d2e-1111-4222-8333-444455556666';

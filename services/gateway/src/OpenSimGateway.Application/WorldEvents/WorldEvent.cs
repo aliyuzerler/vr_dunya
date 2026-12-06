@@ -127,6 +127,24 @@ public sealed record WorldEvent
     public static WorldEvent InventoryChanged(Guid sessionId, string kind, Guid? folderId, Guid? itemId) =>
         Create("inventory.changed", sessionId, new { kind, folderId, itemId });
 
+    /// <summary>
+    /// world.avatar.animation — oturum sahibi avatarın animasyon durumu (Faz 11'den
+    /// GERÇEK: Self.AnimationsChanged delta'sı). animations: izinli katalog adı
+    /// ("wave"/"dance") ya da bilinmeyen UUID metni. İstemci gönderdiği animation
+    /// komutunu bu olayla doğrular (optimistic pending → confirmed; sahte başarı yok).
+    /// </summary>
+    public static WorldEvent AvatarAnimation(Guid sessionId, string avatarId, IReadOnlyList<string> animations) =>
+        Create("world.avatar.animation", sessionId, new { avatarId, animations });
+
+    /// <summary>
+    /// world.object.dialog — script diyalog kutusu (Faz 11'den GERÇEK: Self.ScriptDialog).
+    /// Mesaj DÜZ METİN olarak istemciye gider; URL'ler tıklanabilir bağlantı DEĞİLDİR
+    /// (mobil linkification yapmaz — prompts/11 §6 URL validation kararı). Buton
+    /// etiketleri yalnız sunucudan gelir; yanıt dialog.reply ile geri döner.
+    /// </summary>
+    public static WorldEvent ObjectDialog(Guid sessionId, int channel, string message, string objectName, string objectId, IReadOnlyList<string> buttons) =>
+        Create("world.object.dialog", sessionId, new { channel, message, objectName, objectId, buttons });
+
     public static WorldEvent AvatarUpsert(
         Guid sessionId,
         string avatarId,

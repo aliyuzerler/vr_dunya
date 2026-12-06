@@ -1,0 +1,59 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://raw.githubusercontent.com/opensim-client/opensim-client/main/packages/contracts/schemas/v1/events/world-object-dialog.schema.json",
+ "title": "OpenSimClient v1 world.object.dialog olayı",
+ "description": "Script diyalog kutusu (llDialog). Uygulama durumu (Faz 11): GERÇEK — LibreMetaverse Self.ScriptDialog. Mesaj DÜZ METİN olarak istemciye gider; URL'ler tıklanabilir bağlantı DEĞİLDİR (mobil linkification yapmaz — URL validation kararı). Yanıt dialog.reply komutuyla geri döner; buton etiketleri yalnız sunucudan gelir.",
+ "allOf": [
+  {
+   "$ref": "../event-envelope.schema.json"
+  }
+ ],
+ "type": "object",
+ "properties": {
+  "type": {
+   "const": "world.object.dialog"
+  },
+  "payload": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "channel",
+    "message",
+    "objectName",
+    "objectId",
+    "buttons"
+   ],
+   "properties": {
+    "channel": {
+     "type": "integer",
+     "description": "Script diyalog kanalı (negatif olabilir)."
+    },
+    "message": {
+     "type": "string",
+     "maxLength": 1024,
+     "description": "Diyalog mesajı (düz metin; bağlantıya dönüştürülmez)."
+    },
+    "objectName": {
+     "type": "string",
+     "maxLength": 128,
+     "description": "Diyalogu gönderen nesnenin adı."
+    },
+    "objectId": {
+     "type": "string",
+     "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+     "description": "Diyalogu gönderen nesnenin UUID'si (yanıtta dialog.reply'ye geri döner)."
+    },
+    "buttons": {
+     "type": "array",
+     "maxItems": 12,
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "description": "Sunucunun gönderdiği buton etiketleri (istemci buton uyduramaz)."
+    }
+   }
+  }
+ }
+}

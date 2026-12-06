@@ -29,7 +29,9 @@ public sealed class WorldCommandService(
     public sealed record RateLimitRule(string Type, int Limit, TimeSpan Window);
 
     /// <summary>Faz 04 varsayılanları: hareket/bakış 30/s; sohbet 20/dk; heartbeat 5/s.
-    /// Faz 09 arkadaşlık: teklif 5/dk (kötüye kullanım katı), kabul/red 10/dk, çıkarma 5/dk.</summary>
+    /// Faz 09 arkadaşlık: teklif 5/dk (kötüye kullanım katı), kabul/red 10/dk, çıkarma 5/dk.
+    /// Faz 11 etkileşim: touch 10/dk (input spam), sit/stand 10/dk, animasyon 12/dk,
+    /// dialog yanıtı 20/dk (sunucu diyalogu buton başına bir kez).</summary>
     public static IReadOnlyList<RateLimitRule> DefaultRules { get; } =
     [
         new("avatar.move", 30, TimeSpan.FromSeconds(1)),
@@ -40,6 +42,12 @@ public sealed class WorldCommandService(
         new("friends.accept", 10, TimeSpan.FromMinutes(1)),
         new("friends.decline", 10, TimeSpan.FromMinutes(1)),
         new("friends.remove", 5, TimeSpan.FromMinutes(1)),
+        new("object.touch", 10, TimeSpan.FromMinutes(1)),
+        new("avatar.sit", 10, TimeSpan.FromMinutes(1)),
+        new("avatar.stand", 10, TimeSpan.FromMinutes(1)),
+        new("avatar.animation.start", 12, TimeSpan.FromMinutes(1)),
+        new("avatar.animation.stop", 12, TimeSpan.FromMinutes(1)),
+        new("dialog.reply", 20, TimeSpan.FromMinutes(1)),
     ];
 
     private const int MaxMessageLength = 1024; // OpenSim yerel sohbet sınırı (1023 bayt)
@@ -127,6 +135,12 @@ public sealed class WorldCommandService(
                 "friends.accept" => ParseFriendsRespond(payloadElement, connectionSessionId, commandId, FriendsRespondKind.Accept),
                 "friends.decline" => ParseFriendsRespond(payloadElement, connectionSessionId, commandId, FriendsRespondKind.Decline),
                 "friends.remove" => ParseFriendsRemove(payloadElement, connectionSessionId, commandId),
+                "object.touch" => ParseObjectTouch(payloadElement, connectionSessionId, commandId),
+                "avatar.sit" => ParseAvatarSit(payloadElement, connectionSessionId, commandId),
+                "avatar.stand" => new AvatarStandCommand { SessionId = connectionSessionId, CommandId = commandId },
+                "avatar.animation.start" => ParseAnimation(payloadElement, connectionSessionId, commandId, AnimationCommandKind.Start),
+                "avatar.animation.stop" => ParseAnimation(payloadElement, connectionSessionId, commandId, AnimationCommandKind.Stop),
+                "dialog.reply" => ParseDialogReply(payloadElement, connectionSessionId, commandId),
                 _ => null, // allowlist tutarsızlığı: güvenli taraf reddi
             };
             if (command is null)
@@ -311,6 +325,111 @@ public sealed class WorldCommandService(
         }
 
         return new FriendsRemoveCommand { SessionId = sessionId, CommandId = commandId, FriendId = friendId };
+    }
+
+    // ── Faz 11: etkileşim/animasyon komut ayrıştırıcıları ──────────────────────
+
+    private enum AnimationCommandKind { Start, Stop }
+
+    private const int MaxDialogButtons = 12;
+    private const int MaxDialogButtonLabelLength = 64;
+
+    private static ObjectTouchCommand? ParseObjectTouch(JsonElement payload, Guid sessionId, Guid commandId)
+    {
+        if (payload.ValueKind != JsonValueKind.Object
+            || !payload.TryGetProperty("objectLocalId", out var localIdElement)
+            || localIdElement.ValueKind != JsonValueKind.Number
+            || !localIdElement.TryGetUInt32(out var localId))
+        {
+            return null;
+        }
+
+        return new ObjectTouchCommand { SessionId = sessionId, CommandId = commandId, ObjectLocalId = localId };
+    }
+
+    private static AvatarSitCommand? ParseAvatarSit(JsonElement payload, Guid sessionId, Guid commandId)
+    {
+        if (payload.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        // objectId opsiyonel: verilirse nesneye otur (RequestSit), yoksa zeminde (SitOnGround).
+        if (payload.TryGetProperty("objectId", out var objectElement))
+        {
+            if (objectElement.ValueKind != JsonValueKind.String
+                || !Guid.TryParse(objectElement.GetString(), out var objectId))
+            {
+                return null;
+            }
+
+            return new AvatarSitCommand { SessionId = sessionId, CommandId = commandId, ObjectId = objectId };
+        }
+
+        return new AvatarSitCommand { SessionId = sessionId, CommandId = commandId, ObjectId = null };
+    }
+
+    private static WorldCommand? ParseAnimation(JsonElement payload, Guid sessionId, Guid commandId, AnimationCommandKind kind)
+    {
+        if (payload.ValueKind != JsonValueKind.Object
+            || !payload.TryGetProperty("animation", out var nameElement)
+            || nameElement.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        var animation = nameElement.GetString()!;
+        if (!AllowedAnimations.IsAllowed(animation))
+        {
+            return null; // katalog dışı animasyon adı — yalnız izinli set (prompts/11 §4)
+        }
+
+        return kind == AnimationCommandKind.Start
+            ? new AvatarAnimationStartCommand { SessionId = sessionId, CommandId = commandId, Animation = animation }
+            : new AvatarAnimationStopCommand { SessionId = sessionId, CommandId = commandId, Animation = animation };
+    }
+
+    private static DialogReplyCommand? ParseDialogReply(JsonElement payload, Guid sessionId, Guid commandId)
+    {
+        if (payload.ValueKind != JsonValueKind.Object
+            || !payload.TryGetProperty("channel", out var channelElement)
+            || channelElement.ValueKind != JsonValueKind.Number
+            || !payload.TryGetProperty("buttonIndex", out var indexElement)
+            || indexElement.ValueKind != JsonValueKind.Number
+            || !payload.TryGetProperty("buttonLabel", out var labelElement)
+            || labelElement.ValueKind != JsonValueKind.String
+            || !payload.TryGetProperty("objectId", out var objectElement)
+            || !Guid.TryParse(objectElement.GetString(), out var objectId))
+        {
+            return null;
+        }
+
+        if (!channelElement.TryGetInt32(out var channel) || !indexElement.TryGetInt32(out var buttonIndex))
+        {
+            return null;
+        }
+
+        // Buton sırası sunucunun gönderdiği aralıkta (script diyalog buton listesi).
+        if (buttonIndex is < 0 or > 31)
+        {
+            return null;
+        }
+
+        var label = labelElement.GetString()!;
+        if (label.Length is < 1 or > MaxDialogButtonLabelLength)
+        {
+            return null;
+        }
+
+        return new DialogReplyCommand
+        {
+            SessionId = sessionId,
+            CommandId = commandId,
+            Channel = channel,
+            ButtonIndex = buttonIndex,
+            ButtonLabel = label,
+            ObjectId = objectId,
+        };
     }
 
     private bool Allow(WorldCommand command)

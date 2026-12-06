@@ -215,6 +215,12 @@ public sealed partial class LibreMetaverseSessionAdapter(
                 FriendsAcceptCommand accept => ExecuteFriendAccept(session.Client, accept),
                 FriendsDeclineCommand decline => ExecuteFriendDecline(session.Client, decline),
                 FriendsRemoveCommand remove => ExecuteFriendRemove(session.Client, remove),
+                ObjectTouchCommand touch => ExecuteTouch(session.Client, touch),
+                AvatarSitCommand sit => ExecuteSit(session.Client, sit),
+                AvatarStandCommand => ExecuteStand(session.Client),
+                AvatarAnimationStartCommand start => ExecuteAnimation(session.Client, start.Animation, start: true),
+                AvatarAnimationStopCommand stop => ExecuteAnimation(session.Client, stop.Animation, start: false),
+                DialogReplyCommand reply => ExecuteDialogReply(session.Client, reply),
                 _ => CommandOutcome.Unsupported,
             };
             if (outcome == CommandOutcome.Accepted)
@@ -302,6 +308,85 @@ public sealed partial class LibreMetaverseSessionAdapter(
     private static CommandOutcome ExecuteFriendRemove(GridClient client, FriendsRemoveCommand command)
     {
         client.Friends.TerminateFriendship(new UUID(command.FriendId));
+        return CommandOutcome.Accepted;
+    }
+
+    // ── Etkileşim/animasyon yürütme (Faz 11) — LibreMetaverse Self yöneticisi ──
+
+    /// <summary>
+    /// İzinli animasyon adı → OpenSim animasyon UUID eşlemesi (adapter katalog —
+    /// prompts/11 §4 "OpenSim animation state eşleşmesi ayrı adapter'da tut").
+    /// Yalnız <see cref="AllowedAnimations"/> ile uyumlu adlar çözülür; katalog
+    /// dışı ad buraya gelmez (doğrulama katmanı eler; savunma: Unsupported).
+    /// </summary>
+    internal static UUID ResolveAnimationUuid(string name) => name switch
+    {
+        // SL/OpenSim standart UUID'leri: "wave" gesture'ı protokolde HELLO olarak bilinir.
+        "wave" => Animations.HELLO,
+        "dance" => Animations.DANCE1,
+        _ => UUID.Zero,
+    };
+
+    /// <summary>Ters eşleme (olay tarafı): bilinen UUID → sözleşme adı; bilinmeyen → null.</summary>
+    internal static string? ResolveAnimationName(UUID animation) => animation switch
+    {
+        var uuid when uuid == Animations.HELLO => "wave",
+        var uuid when uuid == Animations.DANCE1 => "dance",
+        _ => null,
+    };
+
+    private static CommandOutcome ExecuteTouch(GridClient client, ObjectTouchCommand command)
+    {
+        // LSL touch event: yalnız localId gönderilir; script yanıt ayrı olaylarla gelir.
+        client.Self.Touch(command.ObjectLocalId);
+        return CommandOutcome.Accepted;
+    }
+
+    private static CommandOutcome ExecuteSit(GridClient client, AvatarSitCommand command)
+    {
+        if (command.ObjectId is { } objectId)
+        {
+            client.Self.RequestSit(new UUID(objectId), Vector3.Zero);
+        }
+        else
+        {
+            client.Self.SitOnGround();
+        }
+
+        return CommandOutcome.Accepted;
+    }
+
+    private static CommandOutcome ExecuteStand(GridClient client)
+    {
+        client.Self.Stand();
+        return CommandOutcome.Accepted;
+    }
+
+    private static CommandOutcome ExecuteAnimation(GridClient client, string animation, bool start)
+    {
+        var uuid = ResolveAnimationUuid(animation);
+        if (uuid == UUID.Zero)
+        {
+            return CommandOutcome.Unsupported; // savunma: doğrulama katmanı zaten elemeli
+        }
+
+        if (start)
+        {
+            client.Self.AnimationStart(uuid, reliable: true);
+        }
+        else
+        {
+            client.Self.AnimationStop(uuid, reliable: true);
+        }
+
+        return CommandOutcome.Accepted;
+    }
+
+    private static CommandOutcome ExecuteDialogReply(GridClient client, DialogReplyCommand command)
+    {
+        // Yanıt sunucunun gönderdiği butona geri döner; istemci yeni düğme uyduramaz
+        // (buttonLabel doğrulamada sunucu diyalogundan gelen etiketle eşleşir).
+        client.Self.ReplyToScriptDialog(command.Channel, command.ButtonIndex, command.ButtonLabel, new UUID(command.ObjectId));
         return CommandOutcome.Accepted;
     }
 

@@ -17,6 +17,7 @@ import type { WorldConnectionStatus } from '@/services/ws/world-socket';
 import { useChatStore } from '@/state/chat-store';
 import { useFriendsStore } from '@/state/friends-store';
 import { applyInventoryEvent, useInventoryStore } from '@/state/inventory-store';
+import { applyInteractionEvent, useInteractionStore } from '@/state/interaction-store';
 import { useWorldStore } from '@/state/world-store';
 import { avatarInterpolationBuffer } from '@/world/avatar-interpolation';
 
@@ -43,7 +44,7 @@ export interface ConnectionStoreState {
 const SYSTEM_EVENT_TYPES = new Set(['system.info', 'system.warning', 'system.error']);
 
 export function createConnectionStore() {
-  return create<ConnectionStoreState>()((set) => ({
+  return create<ConnectionStoreState>()((set, get) => ({
     status: 'disconnected',
     sessionId: null,
     sessionStatus: null,
@@ -70,6 +71,8 @@ export function createConnectionStore() {
       useFriendsStore.getState().applyEvent(event);
       // Envanter değişim sinyali: ilgili klasör bayatlanır → ekran yeniden çeker (Faz 10).
       applyInventoryEvent(event, useInventoryStore.getState());
+      // Etkileşim izleri/diyalog (Faz 11): self animasyon onayı + command.rejected.
+      applyInteractionEvent(event, useInteractionStore.getState(), get().selfAgentId);
       switch (event.type) {
         case 'session.state': {
           const payload = event.payload as SessionStatePayload;
@@ -114,6 +117,7 @@ export function createConnectionStore() {
       useChatStore.getState().reset();
       useFriendsStore.getState().reset();
       useInventoryStore.getState().reset();
+      useInteractionStore.getState().reset();
       avatarInterpolationBuffer.reset();
     },
   }));

@@ -175,13 +175,20 @@ export class WorldSocket {
    * Komut zarfı gönderir (heartbeat Faz 05'te; diğer allowlist komutları
    * ilerleyen fazlarda). Bağlantı açık ve sessionId biliniyordur.
    */
-  sendCommand(type: WorldCommandType, payload: CommandPayload): void {
+  /**
+   * Komutu gönderir ve zarfa yazılan commandId'yi döndürür (Faz 11: etkileşim
+   * komutları pending izlemesinde command.rejected eşleştirmesi için bunu ister;
+   * hareket HUD'ı gibi yüksek frekanslı çağıranlar yok sayar). Gönderilemediyse
+   * null — sahte başarı üretilmez.
+   */
+  sendCommand(type: WorldCommandType, payload: CommandPayload): string | null {
     if (this.socket === null || this.status !== 'connected' || this.sessionId === null) {
       this.log.warn('ws', 'komut gönderilemedi (bağlantı/oturum hazır değil)', { type });
-      return;
+      return null;
     }
+    const commandId = Crypto.randomUUID();
     const envelope: CommandEnvelope = {
-      commandId: Crypto.randomUUID(),
+      commandId,
       type,
       schemaVersion: SCHEMA_VERSION,
       sessionId: this.sessionId,
@@ -189,6 +196,7 @@ export class WorldSocket {
       payload,
     };
     this.socket.send(JSON.stringify(envelope));
+    return commandId;
   }
 
   private openSocket(nextStatus: 'connecting' | 'reconnecting'): void {

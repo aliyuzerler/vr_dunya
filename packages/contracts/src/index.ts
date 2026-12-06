@@ -258,7 +258,38 @@ export type WorldCommandType =
   | 'friends.offer'
   | 'friends.accept'
   | 'friends.decline'
-  | 'friends.remove';
+  | 'friends.remove'
+  | 'object.touch'
+  | 'avatar.sit'
+  | 'avatar.stand'
+  | 'avatar.animation.start'
+  | 'avatar.animation.stop'
+  | 'dialog.reply';
+
+/** object.touch — LSL touch event (Faz 11): localId world.object.upsert'ten. */
+export interface ObjectTouchPayload {
+  readonly objectLocalId: number;
+}
+
+/** avatar.sit — nesneye ya da zemine otur (Faz 11). */
+export interface AvatarSitPayload {
+  /** Opsiyonel: nesne UUID'si (world.object.upsert objectId); yoksa zeminde oturulur. */
+  readonly objectId?: string;
+}
+
+/** avatar.animation.start/stop — yalnız izinli katalog adları (wave/dance; Faz 11). */
+export interface AvatarAnimationPayload {
+  readonly animation: 'wave' | 'dance';
+}
+
+/** dialog.reply — world.object.dialog butonuna yanıt (Faz 11). */
+export interface DialogReplyPayload {
+  readonly channel: number;
+  readonly buttonIndex: number;
+  /** Yalnız sunucunun gönderdiği etiket (istemci uydurmaz). */
+  readonly buttonLabel: string;
+  readonly objectId: string;
+}
 
 /** avatar.move — basılı tutma semantiğinde hareket bayrakları (tümü opsiyonel). */
 export interface AvatarMovePayload {
@@ -295,7 +326,11 @@ export type CommandPayload =
   | HeartbeatPayload
   | FriendsOfferPayload
   | FriendsRespondPayload
-  | FriendsRemovePayload;
+  | FriendsRemovePayload
+  | ObjectTouchPayload
+  | AvatarSitPayload
+  | AvatarAnimationPayload
+  | DialogReplyPayload;
 
 /** Mobil → gateway normalleştirilmiş komut zarfı. */
 export interface CommandEnvelope {

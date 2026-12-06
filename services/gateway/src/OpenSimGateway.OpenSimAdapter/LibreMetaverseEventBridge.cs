@@ -69,6 +69,10 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
         // Envanter değişim olayları (Faz 10 — GERÇEK: Inventory yöneticisi).
         _client.Inventory.ItemReceived += OnInventoryItemReceived;
         _client.Inventory.FolderUpdated += OnInventoryFolderUpdated;
+
+        // Etkileşim/animasyon olayları (Faz 11 — GERÇEK: Self yöneticisi).
+        _client.Self.ScriptDialog += OnScriptDialog;
+        _client.Self.AnimationsChanged += OnAnimationsChanged;
     }
 
     /// <summary>Abonelikleri kaldırır; izleme tablosu temizlenir.</summary>
@@ -96,6 +100,9 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
 
         _client.Inventory.ItemReceived -= OnInventoryItemReceived;
         _client.Inventory.FolderUpdated -= OnInventoryFolderUpdated;
+
+        _client.Self.ScriptDialog -= OnScriptDialog;
+        _client.Self.AnimationsChanged -= OnAnimationsChanged;
         _tracked.Clear();
     }
 
@@ -285,6 +292,61 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "inventory.changed(FolderChanged) üretilirken hata: SessionId: {SessionId}", _sessionId);
+        }
+    }
+
+    // ── Etkileşim/animasyon işleyicileri (Faz 11) ─────────────────────────────
+
+    /// <summary>Script diyalog: LSL llDialog. Butonlar sunucudan; istemci uydurmaz.</summary>
+    private void OnScriptDialog(object? sender, ScriptDialogEventArgs e)
+    {
+        try
+        {
+            // Boş diyalog yayınlanmaz (sahte event yok); buton listesi üst sınırla kırpılır.
+            var buttons = (e.ButtonLabels ?? [])
+                .Where(label => !string.IsNullOrWhiteSpace(label))
+                .Select(label => label.Trim())
+                .Take(12)
+                .ToList();
+
+            Publish(WorldEvent.ObjectDialog(
+                _sessionId,
+                e.Channel,
+                e.Message ?? string.Empty,
+                e.ObjectName ?? string.Empty,
+                e.ObjectID.ToString(),
+                buttons));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "world.object.dialog üretilirken hata: SessionId: {SessionId}", _sessionId);
+        }
+    }
+
+    /// <summary>
+    /// Self animasyon delta'sı: gönderilen gesture komutunun GERÇEK onayı buradan
+    /// gelir (optimistic pending → confirmed; sahte başarı gösterilmez — prompts/11 §3).
+    /// </summary>
+    private void OnAnimationsChanged(object? sender, AnimationsChangedEventArgs e)
+    {
+        try
+        {
+            var animations = (e.Animations ?? new Dictionary<UUID, int>())
+                .Keys
+                .Where(uuid => uuid != UUID.Zero)
+                .Select(uuid => LibreMetaverseSessionAdapter.ResolveAnimationName(uuid) ?? uuid.ToString())
+                .ToList();
+
+            if (animations.Count == 0)
+            {
+                return; // boş delta yayınlanmaz
+            }
+
+            Publish(WorldEvent.AvatarAnimation(_sessionId, _client.Self.AgentID.ToString(), animations));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "world.avatar.animation üretilirken hata: SessionId: {SessionId}", _sessionId);
         }
     }
 

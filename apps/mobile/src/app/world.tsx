@@ -6,6 +6,7 @@ import { ConnectionStatusBadge } from '@/components/connection-status-badge';
 import { ScreenContainer } from '@/components/screen-container';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { InteractionPanel } from '@/components/world/interaction-panel';
 import { MovementHud } from '@/components/world/movement-hud';
 import { RegionMinimap } from '@/components/world/region-minimap';
 import { Spacing } from '@/constants/theme';
@@ -112,6 +113,12 @@ export default function WorldScreen() {
             {strings.world.movement.unavailable}
           </ThemedText>
         </ThemedView>
+      )}
+
+      {sessionActive ? (
+        <InteractionPanel sessionActive={sessionActive} selfAgentId={selfAgentId} />
+      ) : (
+        <InteractionPanel sessionActive={false} selfAgentId={selfAgentId} />
       )}
 
       {lastNotice !== null ? (

@@ -93,6 +93,65 @@ public sealed record FriendsRemoveCommand : WorldCommand
     public override string Type => "friends.remove";
 }
 
+// ── Etkileşim/animasyon komutları (Faz 11) — yürütme: LibreMetaverse Self yöneticisi ──
+
+/// <summary>Nesneye dokun (GERÇEK: Self.Touch(uint localId); LSL touch event tetiklenir).</summary>
+public sealed record ObjectTouchCommand : WorldCommand
+{
+    /// <summary>Region içi nesne localId (world.object.upsert payload'ından).</summary>
+    public required uint ObjectLocalId { get; init; }
+
+    public override string Type => "object.touch";
+}
+
+/// <summary>Otur (GERÇEK: Self.RequestSit hedef nesneye; hedef yoksa Self.SitOnGround).</summary>
+public sealed record AvatarSitCommand : WorldCommand
+{
+    /// <summary>Oturulacak nesne kimliği (null → zeminde otur).</summary>
+    public Guid? ObjectId { get; init; }
+
+    public override string Type => "avatar.sit";
+}
+
+/// <summary>Ayağa kalk (GERÇEK: Self.Stand).</summary>
+public sealed record AvatarStandCommand : WorldCommand
+{
+    public override string Type => "avatar.stand";
+}
+
+/// <summary>Animasyon başlat (GERÇEK: Self.AnimationStart; yalnız izinli katalog adları).</summary>
+public sealed record AvatarAnimationStartCommand : WorldCommand
+{
+    /// <summary>İzinli animasyon adı (adapter kataloğu: wave, dance).</summary>
+    public required string Animation { get; init; }
+
+    public override string Type => "avatar.animation.start";
+}
+
+/// <summary>Animasyon durdur (GERÇEK: Self.AnimationStop).</summary>
+public sealed record AvatarAnimationStopCommand : WorldCommand
+{
+    public required string Animation { get; init; }
+
+    public override string Type => "avatar.animation.stop";
+}
+
+/// <summary>Script diyalog yanıtla (GERÇEK: Self.ReplyToScriptDialog).</summary>
+public sealed record DialogReplyCommand : WorldCommand
+{
+    public required int Channel { get; init; }
+
+    /// <summary>Sunucunun gönderdiği buton sırası (0..31).</summary>
+    public required int ButtonIndex { get; init; }
+
+    /// <summary>Buton etiketi (sunucudan gelen; yeniden gönderilir — istemci uydurmaz).</summary>
+    public required string ButtonLabel { get; init; }
+
+    public required Guid ObjectId { get; init; }
+
+    public override string Type => "dialog.reply";
+}
+
 /// <summary>Adapter'da komut yürütme sonucu.</summary>
 public enum CommandOutcome
 {
