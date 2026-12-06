@@ -26,6 +26,8 @@ builder.Services.AddInfrastructure(builder.Configuration);
 
 // Application: kullanım senaryoları
 builder.Services.AddScoped<SessionService>();
+builder.Services.AddScoped<OpenSimGateway.Application.Store.WalletService>(); // Faz 13: cüzdan + sandbox topup
+builder.Services.AddScoped<OpenSimGateway.Application.Store.PurchaseService>(); // Faz 13: katalog + satın alma/iade/yetki
 
 // Faz 04: WS komut işleme hattı (allowlist + doğrulama + ownership + rate limit).
 // Scoped: her WS bağlantısı (istek) kendi oturum rate-limit durumuyla izole olur;
@@ -214,6 +216,7 @@ app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.Health
 app.MapSessionEndpoints();
 app.MapAssetEndpoints(); // Faz 08: imzalı asset URL + GLB indirme (PHASE-07 §6 tasarımı)
 app.MapInventoryEndpoints(); // Faz 10: envanter klasör okuma (REST snapshot) + inventory.changed WS sinyali
+app.MapStoreEndpoints(); // Faz 13: cüzdan + mağaza (ledger, katalog, satın alma, iade/yetki)
 app.MapWebSocketEndpoint(); // /ws — kimlik doğrulamalı WS iskeleti (Faz 02 Görev 6)
 
 if (app.Environment.IsDevelopment())

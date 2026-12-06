@@ -10,7 +10,15 @@
  *   log satırına yazılmaz (bkz. lib/logger — son savunma katmanı).
  */
 
-import type { ErrorEnvelope, SessionStatePayload } from '@opensim-client/contracts';
+import type {
+  EntitlementEntry,
+  ErrorEnvelope,
+  PurchaseResult,
+  SandboxTopupResult,
+  SessionStatePayload,
+  StoreCatalogView,
+  WalletView,
+} from '@opensim-client/contracts';
 
 import { loadAppEnv } from '@/env';
 import { logger } from '@/lib/logger';
@@ -215,6 +223,60 @@ export class GatewayApiClient {
       `/api/v1/sessions/${encodeURIComponent(sessionId)}/inventory/folders${suffix}${query}`,
       { token: accessToken },
     );
+  }
+
+  /**
+   * Cüzdan görünümü (Faz 13 — GET /api/v1/wallet): bakiye + işlem geçmişi.
+   * Bakiye yazımı için istemcide UÇ YOKTUR (kabul: istemci bakiye artıramaz);
+   * tek kredi kaynağı sandbox topup'tır (üretimde kapalı).
+   */
+  async getWallet(accessToken: string, page = 1, pageSize = 20): Promise<WalletView> {
+    return this.request<WalletView>('GET', `/api/v1/wallet?page=${page}&pageSize=${pageSize}`, {
+      token: accessToken,
+    });
+  }
+
+  /**
+   * SANDBOX kredi yükleme (POST /api/v1/wallet/sandbox-topup) — GERÇEK ÖDEME
+   * DEĞİLDİR: yalnız Development'ta açıktır (üretimde 409 PROVIDER_UNAVAILABLE).
+   * İdempotent: aynı anahtarla yinelenen istek aynı işlemi döndürür.
+   */
+  async sandboxTopup(
+    accessToken: string,
+    amount: number,
+    idempotencyKey: string,
+  ): Promise<SandboxTopupResult> {
+    return this.request<SandboxTopupResult>('POST', '/api/v1/wallet/sandbox-topup', {
+      token: accessToken,
+      body: { amount, idempotencyKey },
+    });
+  }
+
+  /** Katalog (GET /api/v1/store/catalog): fiyat + sahiplik sunucudan. */
+  async getCatalog(accessToken: string): Promise<StoreCatalogView> {
+    return this.request<StoreCatalogView>('GET', '/api/v1/store/catalog', { token: accessToken });
+  }
+
+  /** Sahip olunan ürünler (GET /api/v1/store/entitlements). */
+  async getEntitlements(accessToken: string): Promise<{ items: EntitlementEntry[] }> {
+    return this.request<{ items: EntitlementEntry[] }>('GET', '/api/v1/store/entitlements', {
+      token: accessToken,
+    });
+  }
+
+  /**
+   * Satın alma (POST /api/v1/store/purchase): yalnız sku + idempotencyKey —
+   * FİYAT GÖNDERİLMEZ (sunucudan çözülür; istemciden fiyat katı reddedilir).
+   */
+  async purchase(
+    accessToken: string,
+    sku: string,
+    idempotencyKey: string,
+  ): Promise<PurchaseResult> {
+    return this.request<PurchaseResult>('POST', '/api/v1/store/purchase', {
+      token: accessToken,
+      body: { sku, idempotencyKey },
+    });
   }
 
   private async request<TResponseBody>(

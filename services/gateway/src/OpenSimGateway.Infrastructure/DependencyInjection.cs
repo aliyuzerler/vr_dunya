@@ -4,10 +4,12 @@ using Microsoft.Extensions.DependencyInjection;
 using OpenSimGateway.Application.Assets;
 using OpenSimGateway.Application.Auth;
 using OpenSimGateway.Application.Sessions;
+using OpenSimGateway.Application.Store;
 using OpenSimGateway.Infrastructure.Assets;
 using OpenSimGateway.Infrastructure.Auth;
 using OpenSimGateway.Infrastructure.Persistence;
 using OpenSimGateway.Infrastructure.Repositories;
+using OpenSimGateway.Infrastructure.Store;
 
 namespace OpenSimGateway.Infrastructure;
 
@@ -24,6 +26,15 @@ public static class DependencyInjection
             options.UseNpgsql(configuration.GetConnectionString("Gateway")));
 
         services.AddScoped<ISessionRepository, SessionRepository>();
+        services.AddScoped<IStoreRepository, StoreRepository>();
+
+        // Faz 13 — uygulama ekonomisi: AÇIK ETİKETLİ sandbox sağlayıcı (gerçek
+        // ödeme DEĞİL; üretimde topup ucu Store:SandboxTopupEnabled=false ile kapalı).
+        services.AddOptions<StoreOptions>()
+            .BindConfiguration(StoreOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton<IPurchaseProvider, SandboxPurchaseProvider>();
 
         // JWT — ayarlar "Auth" bölümünden; doğrulama/lifetime kuralları AuthOptions içinde.
         services.AddOptions<AuthOptions>()

@@ -90,6 +90,37 @@ Faz 02 itibarıyla geçerli REST uçları. Oturum durumu ve WS akışı: [WEBSOC
 
 **Ownership ayrımı**: `assetFetchable` yalnız öğenin sahibi oturum agent'ıysa (`ownerId == agentId`) ve asset kimliği varsa doğrudur; kütüphane klasörlerinde `folder.ownedBySession=false` döner. Enum'lar string serileştirilir (`kind`, `inventoryType`, `assetType`). Cache: gateway tarafında oturum+klasör TTL 45 sn; `inventory.changed` olayları anında düşürür.
 
+## Mağaza ve Cüzdan (Faz 13 — prompts/13)
+
+Uygulama içi sanal ekonomi: OpenSimulator para modülünden **bağımsız** (AGENTS.md §2-8; grid bakiyesi ile aynı sistem DEĞİLDİR). Para birimi `APP` (uygulama kredisi; gerçek para değildir). Defter **immutable double-entry**: her işlem bir `debit` + bir `credit` satırı üretir; bakiye yazımı ile aynı DB transaction'ında. Gerçek paraya dönüşüm, P2P nakit, blockchain bu fazın kapsamı DIŞINDIR; creator payout ayrı ürün kararı olarak belgelenmiştir (PHASE-13).
+
+### GET /api/v1/wallet?page=&pageSize=
+Bearer zorunlu. Kullanıcının cüzdanını getirir (yoksa bakiye 0 cüzdan açılır). Yanıt: `{ walletId, balance, currency, transactions: { items: [{ reference, kind: Topup|Purchase|Refund|Adjustment, amount, createdAt, orderId }], page, pageSize } }`.
+
+### POST /api/v1/wallet/sandbox-topup
+**SANDBOX (test/geliştirme)** — GERÇEK ÖDEME DEĞİLDİR. Yalnız `Store:SandboxTopupEnabled=true` (Development) iken açıktır; üretimde 409 `PROVIDER_UNAVAILABLE` (gerçek ödeme sağlayıcısı bu fazda entegre değildir). Gövde: `{ amount (0<a≤100000), idempotencyKey (1..128) }` → sağlayıcı receipt'i SUNUCU tarafında doğrulanır, sonra bakiye + ledger AYNI transaction'da yazılır. İdempotent: aynı anahtar yeniden oynatılırsa mevcut işlem döner. Geçersiz receipt 400 `RECEIPT_INVALID`.
+
+### GET /api/v1/store/catalog
+Aktif ürünler: `{ currency: "APP", products: [{ sku, kind: AvatarCosmetic|Accessory|AnimationEntitlement|RoomDecoration, name, description, price, currency, owned }] }`. **Fiyat yalnız sunucudan** — satın alma isteğinde fiyat alanı gönderilemez.
+
+### GET /api/v1/store/entitlements
+Kullanıcının ETKİN yetkileri: `{ items: [{ sku, kind, name, grantedAt }] }` (revoked olanlar listelenmez).
+
+### POST /api/v1/store/purchase
+Bakiyeden satın alma. Gövde: `{ sku (1..64), idempotencyKey (1..128) }` — **`price` alanı istemciden gelirse 400 `VALIDATION_FAILED` (katı red — client tampering)**. Yanıt: `{ orderId, sku, price, currency, status, balance }`. Hatalar: 404 `PRODUCT_NOT_FOUND`, 409 `INSUFFICIENT_FUNDS`, 409 `CONCURRENCY_CONFLICT` (eşzamanlı double-spend denemesi), 409 `ORDER_NOT_REFUNDABLE` vb. Aynı `(kullanıcı, idempotencyKey)` yeniden oynatımı AYNI siparişi döndürür (yeni harcama yok).
+
+### POST /api/v1/store/orders/{orderId}/refund
+Iade simülasyonu (sandbox; sağlayıcı iadesi/itiraz sinyalinin karşılığı). Gövde: `{ reason: "provider_refund" | "chargeback" }` → bakiyeye iade + yetki geri alma + sipariş `Refunded`. İdempotent (ikinci iade kredi üretmez). Yalnız sandbox ayarı açıkken.
+
+### POST /api/v1/store/orders/{orderId}/revoke
+Ürün yetkisi geri alma (product revoke — operasyonel/ihlal): yetki kalkar, **bakiye iadesi YOK**. Sahip olmayan kullanıcıya 404 `ORDER_NOT_FOUND` (varlık sızıntısı yok).
+
+### Ledger kuralları
+- `wallet_transactions`: `reference` ve `idempotency_key` DB düzeyinde TEKİL; `amount > 0` check.
+- `ledger_entries`: `(transaction_reference, direction)` TEKİL; satırlar güncellenemez (yalnız eklenir).
+- `wallets.balance >= 0` check constraint + EF concurrency token (double-spend: paralel yazmada ikinci UPDATE 0 satır etkiler → 409).
+- Denetim: `Σcredit − Σdebit == balance` (StoreEconomyTests doğrular).
+
 ## Rate limit (Faz 02)
 
 | Politika | Kapsam | Sınır |
@@ -98,6 +129,7 @@ Faz 02 itibarıyla geçerli REST uçları. Oturum durumu ve WS akışı: [WEBSOC
 | `api` (`/api/v1/*`) | Kullanıcı başına (anonimde IP) | 100 istek/dk |
 | `ws` (`/ws`) | Kullanıcı başına | 2 eşzamanlı bağlantı |
 | `assets` (`/api/v1/assets/*`) | Kullanıcı başına (anonimde IP) | 30 istek/dk (Faz 08) |
+| `store` (mağaza YAZMA uçları: `sandbox-topup`, `purchase`, `refund`, `revoke`) | Kullanıcı başına | 20 istek/dk (Faz 13) |
 
 Sınır aşıldığında 429 + `RATE_LIMITED` hata zarfı; sabit pencereli politikalarda `Retry-After` (saniye) başlığı döner.
 

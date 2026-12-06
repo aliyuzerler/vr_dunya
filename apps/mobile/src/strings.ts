@@ -170,6 +170,54 @@ export const strings = {
       unknown: 'Beklenmeyen hata.',
     },
   },
+  store: {
+    title: 'Mağaza',
+    walletTitle: 'Cüzdan',
+    balanceLabel: 'Bakiye',
+    balanceValue: (amount: number) => `${amount} APP`,
+    kindLabels: {
+      AvatarCosmetic: 'Kozmetik',
+      Accessory: 'Aksesuar',
+      AnimationEntitlement: 'Animasyon',
+      RoomDecoration: 'Dekorasyon',
+    },
+    buy: 'Satın Al',
+    owned: 'Sahipsin',
+    ownedBadge: 'Sahip',
+    empty: 'Katalog şu an boş.',
+    topupButton: 'SANDBOX kredi yükle (500)',
+    topupNote: 'Sandbox kredi — gerçek ödeme değildir (yalnız geliştirme).',
+    purchaseFailed: (code: string) => {
+      switch (code) {
+        case 'INSUFFICIENT_FUNDS':
+          return 'Bakiye yetersiz (INSUFFICIENT_FUNDS).';
+        case 'PRODUCT_NOT_FOUND':
+          return 'Ürün bulunamadı.';
+        case 'CONCURRENCY_CONFLICT':
+          return 'Eşzamanlı işlem çakışması; tekrar dene.';
+        case 'PROVIDER_UNAVAILABLE':
+          return 'Kredi yükleme bu ortamda kapalı.';
+        default:
+          return `Satın alma başarısız (${code}).`;
+      }
+    },
+    loading: 'Katalog yükleniyor…',
+    authRequired: 'Mağaza için giriş gerekli.',
+    offline: 'Mağazaya şu anda ulaşılamıyor.',
+    unknownError: 'Beklenmeyen bir hata oluştu.',
+    txTitle: 'İşlem Geçmişi',
+    txEmpty: 'Henüz işlem yok.',
+    txKindLabels: {
+      Topup: 'Kredi Yükleme',
+      Purchase: 'Satın Alma',
+      Refund: 'İade',
+      Adjustment: 'Düzeltme',
+    },
+    txAmount: (kind: string, amount: number) =>
+      kind === 'Purchase' ? `-${amount} APP` : `+${amount} APP`,
+    openWallet: 'Cüzdanı Aç',
+    openStore: 'Mağazaya Dön',
+  },
   teleport: {
     panelTitle: 'Işınlanma',
     regionLabel: 'Hedef region',

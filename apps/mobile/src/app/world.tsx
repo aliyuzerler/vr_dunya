@@ -146,6 +146,12 @@ export default function WorldScreen() {
         <Link href="/chat" testID="world-open-chat">
           <ThemedText type="linkPrimary">{strings.chat.title}</ThemedText>
         </Link>
+        <Link href="/store" testID="world-open-store">
+          <ThemedText type="smallBold">{strings.store.title}</ThemedText>
+        </Link>
+        <Link href="/wallet" testID="world-open-wallet">
+          <ThemedText type="smallBold">{strings.store.walletTitle}</ThemedText>
+        </Link>
         <Link href="/inventory" testID="world-open-inventory">
           <ThemedText type="linkPrimary">{strings.inventory.title}</ThemedText>
         </Link>

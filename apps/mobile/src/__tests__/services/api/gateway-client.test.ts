@@ -138,4 +138,107 @@ describe('GatewayApiClient', () => {
       expect(error.code).toBe('INVALID_RESPONSE');
     });
   });
+  // ── Faz 13: cüzdan + mağaza ─────────────────────────────────────────────
+
+  describe('Faz 13 mağaza uçları', () => {
+    it('getWallet: bakiye + işlem listesini döner', async () => {
+      const fetchImpl = jest.fn().mockResolvedValue(
+        jsonResponse(200, {
+          walletId: 'w-1',
+          balance: 320,
+          currency: 'APP',
+          transactions: { items: [], page: 1, pageSize: 20 },
+        }),
+      );
+      const client = new GatewayApiClient('http://g', fetchImpl as unknown as FetchLike);
+
+      const wallet = await client.getWallet('tok');
+
+      expect(wallet.balance).toBe(320);
+      const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('http://g/api/v1/wallet?page=1&pageSize=20');
+      expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok');
+    });
+
+    it('getCatalog: katalog + sahiplik işareti döner', async () => {
+      const fetchImpl = jest.fn().mockResolvedValue(
+        jsonResponse(200, {
+          currency: 'APP',
+          products: [
+            {
+              sku: 'neon-jacket',
+              kind: 'AvatarCosmetic',
+              name: 'Neon Ceket',
+              description: 'Açıklama',
+              price: 240,
+              currency: 'APP',
+              owned: true,
+            },
+          ],
+        }),
+      );
+      const client = new GatewayApiClient('http://g', fetchImpl as unknown as FetchLike);
+
+      const catalog = await client.getCatalog('tok');
+
+      expect(catalog.products[0].owned).toBe(true);
+      expect(catalog.products[0].price).toBe(240);
+    });
+
+    it('purchase gövdesinde FİYAT YOKTUR — yalnız sku + idempotencyKey (tampering önü)', async () => {
+      const fetchImpl = jest.fn().mockResolvedValue(
+        jsonResponse(200, {
+          orderId: 'o-1',
+          sku: 'neon-jacket',
+          price: 240,
+          currency: 'APP',
+          status: 'Completed',
+          balance: 80,
+        }),
+      );
+      const client = new GatewayApiClient('http://g', fetchImpl as unknown as FetchLike);
+
+      const result = await client.purchase('tok', 'neon-jacket', 'idem-1');
+
+      expect(result.balance).toBe(80);
+      const [, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
+      const body = JSON.parse(init.body as string) as Record<string, unknown>;
+      expect(body).toEqual({ sku: 'neon-jacket', idempotencyKey: 'idem-1' });
+      expect(body.price).toBeUndefined();
+    });
+
+    it('sandboxTopup: idempotency gövdesiyle POST atar (gerçek ödeme değildir)', async () => {
+      const fetchImpl = jest
+        .fn()
+        .mockResolvedValue(
+          jsonResponse(200, { reference: 'tx-1', amount: 500, balance: 500, currency: 'APP' }),
+        );
+      const client = new GatewayApiClient('http://g', fetchImpl as unknown as FetchLike);
+
+      const result = await client.sandboxTopup('tok', 500, 'top-1');
+
+      expect(result.balance).toBe(500);
+      const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('http://g/api/v1/wallet/sandbox-topup');
+      expect(JSON.parse(init.body as string)).toEqual({ amount: 500, idempotencyKey: 'top-1' });
+    });
+
+    it('satın alma reddi: 409 INSUFFICIENT_FUNDS → GatewayApiError kodla taşınır', async () => {
+      const fetchImpl = jest.fn().mockResolvedValue(
+        jsonResponse(409, {
+          schemaVersion: 1,
+          code: 'INSUFFICIENT_FUNDS',
+          message: 'yetersiz',
+          correlationId: 'c-1',
+          occurredAt: '2026-12-06T12:00:00Z',
+        }),
+      );
+      const client = new GatewayApiClient('http://g', fetchImpl as unknown as FetchLike);
+
+      await expect(client.purchase('tok', 'x', 'k')).rejects.toMatchObject({
+        code: 'INSUFFICIENT_FUNDS',
+        status: 409,
+      });
+    });
+  });
 });
