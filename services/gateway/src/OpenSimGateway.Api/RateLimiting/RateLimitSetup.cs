@@ -18,6 +18,8 @@ public static class RateLimitSetup
     public const string ApiPolicy = "api";
     public const string WsPolicy = "ws";
     public const string AssetsPolicy = "assets";
+    public const string StorePolicy = "store";
+    public const string ModerationPolicy = "moderation";
 
     public static IServiceCollection AddGatewayRateLimiting(this IServiceCollection services)
     {
@@ -84,6 +86,30 @@ public static class RateLimitSetup
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = 30,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                    }));
+
+            // Moderasyon/gizlilik yazma uçları (Faz 14): rapor/block/mute/itiraz
+            // spam'i ve hesap ucu istismarı sınırlanır (prompts/14 Görev 3).
+            options.AddPolicy(ModerationPolicy, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    UserPartitionKey(httpContext),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 20,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                    }));
+
+            // Mağaza uçları (Faz 13): satın alma/topup/iade yazma uçları — spam
+            // satın alma denemeleri ve topup istismarı sınırlanır (AGENTS.md §6).
+            options.AddPolicy(StorePolicy, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    UserPartitionKey(httpContext),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 20,
                         Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0,
                     }));

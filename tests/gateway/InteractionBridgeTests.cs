@@ -49,7 +49,7 @@ public sealed class InteractionBridgeTests
     {
         var client = new GridClient();
         var sink = new CollectingSink();
-        using var bridge = new LibreMetaverseEventBridge(client, SessionId, sink, NullLogger.Instance);
+        using var bridge = new LibreMetaverseEventBridge(client, SessionId, appUserId: null, sink, NullLogger.Instance);
 
         var buttons = new List<string> { "Evet", "Hayır", "İptal" };
         var args = new ScriptDialogEventArgs(
@@ -79,7 +79,7 @@ public sealed class InteractionBridgeTests
     {
         var client = new GridClient();
         var sink = new CollectingSink();
-        using var bridge = new LibreMetaverseEventBridge(client, SessionId, sink, NullLogger.Instance);
+        using var bridge = new LibreMetaverseEventBridge(client, SessionId, appUserId: null, sink, NullLogger.Instance);
 
         // wave → katalog adı; bilinmeyen UUID → ham UUID metni (ters katalog çözümü).
         var animations = new Dictionary<UUID, int>
@@ -101,7 +101,7 @@ public sealed class InteractionBridgeTests
     {
         var client = new GridClient();
         var sink = new CollectingSink();
-        using var bridge = new LibreMetaverseEventBridge(client, SessionId, sink, NullLogger.Instance);
+        using var bridge = new LibreMetaverseEventBridge(client, SessionId, appUserId: null, sink, NullLogger.Instance);
 
         var args = new AnimationsChangedEventArgs(new Dictionary<UUID, int>());
         InvokeHandler(bridge, "OnAnimationsChanged", [bridge, args]);

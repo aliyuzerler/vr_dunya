@@ -76,6 +76,10 @@ export default function SettingsScreen() {
         </ThemedText>
       </ThemedView>
 
+      <Link href="/privacy" style={styles.link} testID="settings-open-privacy">
+        <ThemedText type="linkPrimary">{strings.privacy.title}</ThemedText>
+      </Link>
+
       <Link href="/home" style={styles.link}>
         <ThemedText type="linkPrimary">{strings.settings.back}</ThemedText>
       </Link>

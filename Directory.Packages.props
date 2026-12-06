@@ -16,6 +16,7 @@
     <!-- EF Core 10 + Npgsql (Faz 02; sürümler 2026-12-05 NuGet API'den doğrulandı) -->
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
+    <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
     <!-- JWT üretimi (Microsoft.IdentityModel ailesi; JwtBearer 10.0.15 ile uyumlu 8.x hattı) -->
     <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
     <!-- OpenSim protokol adaptörü (LibreMetaverse 3.5.0; net10.0 hedefi Faz 00 spike'ıyla kanıtlı) -->

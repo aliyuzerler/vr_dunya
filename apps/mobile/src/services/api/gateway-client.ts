@@ -10,7 +10,22 @@
  *   log satırına yazılmaz (bkz. lib/logger — son savunma katmanı).
  */
 
-import type { ErrorEnvelope, SessionStatePayload } from '@opensim-client/contracts';
+import type {
+  AccountExportView,
+  BlockedUserEntry,
+  DeletionRequestView,
+  EntitlementEntry,
+  ErrorEnvelope,
+  ModerationReportSummary,
+  ModerationReasonCode,
+  ModerationTargetType,
+  PrivacySettingsView,
+  PurchaseResult,
+  SandboxTopupResult,
+  SessionStatePayload,
+  StoreCatalogView,
+  WalletView,
+} from '@opensim-client/contracts';
 
 import { loadAppEnv } from '@/env';
 import { logger } from '@/lib/logger';
@@ -217,8 +232,145 @@ export class GatewayApiClient {
     );
   }
 
+  /**
+   * Cüzdan görünümü (Faz 13 — GET /api/v1/wallet): bakiye + işlem geçmişi.
+   * Bakiye yazımı için istemcide UÇ YOKTUR (kabul: istemci bakiye artıramaz);
+   * tek kredi kaynağı sandbox topup'tır (üretimde kapalı).
+   */
+  async getWallet(accessToken: string, page = 1, pageSize = 20): Promise<WalletView> {
+    return this.request<WalletView>('GET', `/api/v1/wallet?page=${page}&pageSize=${pageSize}`, {
+      token: accessToken,
+    });
+  }
+
+  /**
+   * SANDBOX kredi yükleme (POST /api/v1/wallet/sandbox-topup) — GERÇEK ÖDEME
+   * DEĞİLDİR: yalnız Development'ta açıktır (üretimde 409 PROVIDER_UNAVAILABLE).
+   * İdempotent: aynı anahtarla yinelenen istek aynı işlemi döndürür.
+   */
+  async sandboxTopup(
+    accessToken: string,
+    amount: number,
+    idempotencyKey: string,
+  ): Promise<SandboxTopupResult> {
+    return this.request<SandboxTopupResult>('POST', '/api/v1/wallet/sandbox-topup', {
+      token: accessToken,
+      body: { amount, idempotencyKey },
+    });
+  }
+
+  /** Katalog (GET /api/v1/store/catalog): fiyat + sahiplik sunucudan. */
+  async getCatalog(accessToken: string): Promise<StoreCatalogView> {
+    return this.request<StoreCatalogView>('GET', '/api/v1/store/catalog', { token: accessToken });
+  }
+
+  /** Sahip olunan ürünler (GET /api/v1/store/entitlements). */
+  async getEntitlements(accessToken: string): Promise<{ items: EntitlementEntry[] }> {
+    return this.request<{ items: EntitlementEntry[] }>('GET', '/api/v1/store/entitlements', {
+      token: accessToken,
+    });
+  }
+
+  /**
+   * Satın alma (POST /api/v1/store/purchase): yalnız sku + idempotencyKey —
+   * FİYAT GÖNDERİLMEZ (sunucudan çözülür; istemciden fiyat katı reddedilir).
+   */
+  async purchase(
+    accessToken: string,
+    sku: string,
+    idempotencyKey: string,
+  ): Promise<PurchaseResult> {
+    return this.request<PurchaseResult>('POST', '/api/v1/store/purchase', {
+      token: accessToken,
+      body: { sku, idempotencyKey },
+    });
+  }
+
+  /**
+   * Şikâyet raporu (Faz 14 — POST /api/v1/moderation/reports): hedef kullanıcı/
+   * nesne/sohbet mesajı; gerekçe katalogdandır, açıklama serbest metin.
+   */
+  async reportTarget(
+    accessToken: string,
+    targetType: ModerationTargetType,
+    targetReference: string | null,
+    targetAppUserId: string | null,
+    reasonCode: ModerationReasonCode,
+    description: string,
+  ): Promise<{ caseId: string; status: string }> {
+    return this.request<{ caseId: string; status: string }>('POST', '/api/v1/moderation/reports', {
+      token: accessToken,
+      body: { targetType, targetReference, targetAppUserId, reasonCode, description },
+    });
+  }
+
+  /** Kendi raporlarım + durumları (şeffaflık). */
+  async getMyReports(accessToken: string): Promise<{ items: ModerationReportSummary[] }> {
+    return this.request<{ items: ModerationReportSummary[] }>('GET', '/api/v1/moderation/reports', {
+      token: accessToken,
+    });
+  }
+
+  /** Engelle (block): chat görünürlüğü + arkadaşlık teklifi + DM kesilir. */
+  async blockUser(accessToken: string, appUserId: string): Promise<{ blocked: string[] }> {
+    return this.request<{ blocked: string[] }>('POST', '/api/v1/moderation/blocks', {
+      token: accessToken,
+      body: { appUserId },
+    });
+  }
+
+  /** Engeli kaldır. */
+  async unblockUser(accessToken: string, appUserId: string): Promise<{ blocked: string[] }> {
+    return this.request<{ blocked: string[] }>('DELETE', `/api/v1/moderation/blocks/${appUserId}`, {
+      token: accessToken,
+    });
+  }
+
+  /** Engellenenler listesi. */
+  async getBlocks(accessToken: string): Promise<{ items: BlockedUserEntry[] }> {
+    return this.request<{ items: BlockedUserEntry[] }>('GET', '/api/v1/moderation/blocks', {
+      token: accessToken,
+    });
+  }
+
+  /** Gizlilik ayarları (DM izni / online durum / arkadaş görünürlüğü / konum). */
+  async getPrivacySettings(accessToken: string): Promise<PrivacySettingsView> {
+    return this.request<PrivacySettingsView>('GET', '/api/v1/privacy/settings', {
+      token: accessToken,
+    });
+  }
+
+  async updatePrivacySettings(
+    accessToken: string,
+    settings: Omit<PrivacySettingsView, 'updatedAt'>,
+  ): Promise<PrivacySettingsView> {
+    return this.request<PrivacySettingsView>('PUT', '/api/v1/privacy/settings', {
+      token: accessToken,
+      body: settings,
+    });
+  }
+
+  /** Verilerimi indir (KVKK/GDPR taşınabilirlik — JSON görünümü). */
+  async exportAccount(accessToken: string): Promise<AccountExportView> {
+    return this.request<AccountExportView>('GET', '/api/v1/account/export', { token: accessToken });
+  }
+
+  /** Hesap silme talebi (7 gün bekleme süresiyle; vazgeçilebilir). */
+  async requestAccountDeletion(accessToken: string): Promise<DeletionRequestView> {
+    return this.request<DeletionRequestView>('POST', '/api/v1/account/deletion-request', {
+      token: accessToken,
+    });
+  }
+
+  /** Silme talebini vazgeç. */
+  async cancelAccountDeletion(accessToken: string): Promise<{ status: string }> {
+    return this.request<{ status: string }>('DELETE', '/api/v1/account/deletion-request', {
+      token: accessToken,
+    });
+  }
+
   private async request<TResponseBody>(
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     path: string,
     options: { token?: string; body?: unknown } = {},
   ): Promise<TResponseBody> {

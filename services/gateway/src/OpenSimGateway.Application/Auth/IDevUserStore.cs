@@ -9,4 +9,9 @@ public interface IDevUserStore
 {
     /// <summary>Kimlik bilgilerini doğrular; geçerliyse o kullanıcının sabit AppUserId'sini döner.</summary>
     Guid? VerifyCredentials(string username, string password);
+
+    /// <summary>
+    /// Kullanıcının RBAC rolü (Faz 14): "user" | "moderator" | "admin" (bilinmeyen → "user").
+    /// </summary>
+    string GetRole(Guid appUserId);
 }

@@ -17,7 +17,11 @@ public static class DevAuthEndpoints
 
     public static IEndpointRouteBuilder MapDevAuthEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/dev/login", async ([FromBody] DevLoginRequest request, IDevUserStore devUsers, ITokenService tokens) =>
+        app.MapPost("/dev/login", async Task<IResult> (
+            [FromBody] DevLoginRequest request,
+            IDevUserStore devUsers,
+            ITokenService tokens,
+            Application.Moderation.ModerationService moderation) =>
         {
             if (string.IsNullOrEmpty(request.Username) || string.IsNullOrEmpty(request.Password))
             {
@@ -39,7 +43,20 @@ public static class DevAuthEndpoints
                     statusCode: StatusCodes.Status401Unauthorized);
             }
 
-            var accessToken = tokens.CreateAccessToken(appUserId.Value);
+            // Ban denetimi (Faz 14 — prompts/14 Görev 1): banlı kullanıcı giriş yapamaz.
+            var ban = await moderation.GetActiveBanAsync(appUserId.Value);
+            if (ban is not null)
+            {
+                return Results.Json(
+                    ErrorEnvelope.Create(
+                        code: "USER_BANNED",
+                        message: "Hesabınız moderasyon kararıyla kapatılmış. İtiraz için destek kanallarını kullanın.",
+                        correlationId: Guid.NewGuid().ToString()),
+                    statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            // RBAC (Faz 14): rol çözümü → token'a "app_role" claim (least privilege).
+            var accessToken = tokens.CreateAccessToken(appUserId.Value, devUsers.GetRole(appUserId.Value));
             return Results.Ok(new { accessToken, tokenType = "Bearer" });
         }).RequireRateLimiting(RateLimitSetup.AuthPolicy);
 

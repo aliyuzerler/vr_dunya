@@ -18,7 +18,7 @@ namespace OpenSimGateway.OpenSimAdapter;
 /// login öncesi bağlanır (SimConnected login sırasında gelir) ve logout'ta
 /// ayrılır; localId → UUID izleme tablosu köprüyle yaşar.
 /// </summary>
-internal sealed record ActiveGridSession(GridClient Client, LibreMetaverseEventBridge Bridge);
+internal sealed record ActiveGridSession(GridClient Client, LibreMetaverseEventBridge Bridge, Guid AppUserId);
 
 /// <summary>
 /// GERÇEK OpenSimulator grid adapter'ı (Faz 03: login/logout; Faz 04: olay köprüsü
@@ -39,7 +39,8 @@ internal sealed record ActiveGridSession(GridClient Client, LibreMetaverseEventB
 public sealed partial class LibreMetaverseSessionAdapter(
     IOptions<OpenSimAdapterOptions> options,
     IOpenSimCredentialStore credentialStore,
-    ILogger<LibreMetaverseSessionAdapter> logger) : IOpenSimSessionAdapter, IAssetContentSource, IInventorySource, IInventoryCacheInvalidator
+    ILogger<LibreMetaverseSessionAdapter> logger,
+    Application.Ports.IWorldEventModerationFilter? moderationFilter = null) : IOpenSimSessionAdapter, IAssetContentSource, IInventorySource, IInventoryCacheInvalidator, Application.Ports.IAgentDirectory
 {
     private readonly OpenSimAdapterOptions _options = options.Value;
 
@@ -93,7 +94,7 @@ public sealed partial class LibreMetaverseSessionAdapter(
         // 5) Login (LibreMetaverse): oturum başına yeni GridClient + olay köprüsü.
         //    Köprü login ÖNCESİ bağlanır: SimConnected/region.joined login sırasında gelir.
         var client = new GridClient();
-        var bridge = new LibreMetaverseEventBridge(client, sessionId, events, logger, this);
+        var bridge = new LibreMetaverseEventBridge(client, sessionId, appUserId, events, logger, this, moderationFilter);
         try
         {
             bridge.Attach();
@@ -143,7 +144,7 @@ public sealed partial class LibreMetaverseSessionAdapter(
 
             // Başarılı: agent oturumu registry'ye alınır. Agent kimliği yalnız domain'e
             // taşınır; loglara yazılmaz.
-            _sessions[sessionId] = new ActiveGridSession(client, bridge);
+            _sessions[sessionId] = new ActiveGridSession(client, bridge, appUserId);
             logger.LogInformation(
                 "Grid oturumu bağlandı: SessionId: {SessionId} | Grid: {GridId}",
                 sessionId, openSimGridId);
@@ -479,6 +480,27 @@ public sealed partial class LibreMetaverseSessionAdapter(
 
     /// <summary>Test gözlemi (InternalsVisibleTo): canlı grid oturum sayısı.</summary>
     internal int ActiveSessionCount => _sessions.Count;
+
+    // ── Faz 14: agent dizini (moderasyon filtreleri için) ─────────────────
+
+    /// <summary>Agent UUID → app kullanıcı (yalnız aktif oturumlar; çevrimdışı kullanıcı çözülmez).</summary>
+    public Guid? FindAppUserIdByAgentId(Guid openSimAgentId)
+    {
+        var target = new UUID(openSimAgentId);
+        foreach (var session in _sessions.Values)
+        {
+            if (session.Client.Self.AgentID == target)
+            {
+                return session.AppUserId;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Oturum sahibi kullanıcı kimliği.</summary>
+    public Guid? FindAppUserIdBySessionId(Guid sessionId) =>
+        _sessions.TryGetValue(sessionId, out var session) ? session.AppUserId : null;
 
     /// <summary>
     /// Asset hattı (Faz 08 — IAssetContentSource): canlı oturumun region'ında

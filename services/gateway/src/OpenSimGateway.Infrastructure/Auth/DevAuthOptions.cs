@@ -31,6 +31,14 @@ public sealed class DevAuthUser
     public Guid AppUserId { get; init; } = Guid.NewGuid();
 
     /// <summary>
+    /// RBAC rolü (Faz 14 — prompts/14 Görev 6): "user" (varsayılan) | "moderator" | "admin".
+    /// Token'a "app_role" claim'i olarak taşınır; moderator uçları authorization
+    /// policy ile kapatılır (least privilege).
+    /// </summary>
+    [RegularExpression("^(user|moderator|admin)$")]
+    public string Role { get; init; } = "user";
+
+    /// <summary>
     /// Kullanıcının bağlı yerel OpenSim hesabı (Faz 03; opsiyonel — yoksa oturum
     /// AwaitingGrid'te kalır). Parola yalnız Development yapılandırmasında yaşar.
     /// </summary>

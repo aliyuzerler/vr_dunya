@@ -30,7 +30,9 @@ public sealed class HealthTests(ITestOutputHelper output)
     [Fact]
     public async Task Readiness_DB_Erisimi_Yoksa_Unhealthy_Doner()
     {
-        await using var factory = new GatewayTestAppFactory();
+        // SQLite kapatılır: readiness gerçekten erişilemeyen DB'ye karşı sınanır
+        // (SQLite dosyası her zaman erişilebilir olurdu — test boşa düşerdi).
+        await using var factory = new GatewayTestAppFactory { UseSqliteDatabase = false };
         using var client = factory.CreateClient();
 
         var response = await client.GetAsync("/health/ready");

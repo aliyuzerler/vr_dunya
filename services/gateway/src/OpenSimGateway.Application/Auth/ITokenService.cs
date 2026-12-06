@@ -7,8 +7,11 @@ namespace OpenSimGateway.Application.Auth;
 /// </summary>
 public interface ITokenService
 {
-    /// <summary>Verilen kullanıcı için imzalı access token üretir.</summary>
-    string CreateAccessToken(Guid appUserId);
+    /// <summary>
+    /// Verilen kullanıcı için imzalı access token üretir. Rol (Faz 14 RBAC) claim
+    /// olarak taşınır: "app_role" (user/moderator/admin — least privilege).
+    /// </summary>
+    string CreateAccessToken(Guid appUserId, string role = "user");
 
     /// <summary>Token'ı doğrular ve kullanıcı kimliğini döner; geçersizse null döner.</summary>
     Task<Guid?> GetAppUserIdFromToken(string accessToken);

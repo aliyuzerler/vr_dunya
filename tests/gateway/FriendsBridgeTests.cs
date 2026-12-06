@@ -54,7 +54,7 @@ public sealed class FriendsBridgeTests
     {
         var client = new GridClient();
         var sink = new CollectingSink();
-        var bridge = new LibreMetaverseEventBridge(client, SessionId, sink, NullLogger.Instance);
+        var bridge = new LibreMetaverseEventBridge(client, SessionId, appUserId: null, sink, NullLogger.Instance);
         return (bridge, sink);
     }
 

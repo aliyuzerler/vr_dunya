@@ -28,8 +28,11 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
 {
     private readonly GridClient _client;
     private readonly Guid _sessionId;
+    private readonly Guid? _appUserId;
     private readonly ILogger _logger;
     private readonly IInventoryCacheInvalidator? _inventoryInvalidator;
+    private readonly OpenSimGateway.Application.Ports.IWorldEventModerationFilter? _moderation;
+    private readonly LibreMetaverseSessionAdapter? _adapter;
 
     /// <summary>
     /// Olay havuzu. Readonly DEĞİLDİR (Faz 12 — resume): WS yeniden bağlandığında
@@ -50,14 +53,24 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
 
     private int _disposed;
 
-    public LibreMetaverseEventBridge(GridClient client, Guid sessionId, IWorldEventSink sink, ILogger logger,
+    public LibreMetaverseEventBridge(
+        GridClient client,
+        Guid sessionId,
+        Guid? appUserId,
+        IWorldEventSink sink,
+        ILogger logger,
+        LibreMetaverseSessionAdapter? adapter = null,
+        OpenSimGateway.Application.Ports.IWorldEventModerationFilter? moderation = null,
         IInventoryCacheInvalidator? inventoryInvalidator = null)
     {
         _client = client;
         _sessionId = sessionId;
+        _appUserId = appUserId;
         _sink = sink;
         _logger = logger;
         _inventoryInvalidator = inventoryInvalidator;
+        _moderation = moderation;
+        _adapter = adapter;
     }
 
     /// <summary>
@@ -224,6 +237,20 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
     {
         try
         {
+            // Faz 14 — moderasyon/gizlilik filtresi (prompts/14 Görev 4):
+            // block/mute listesi ya da moderatör sohbet yasağı varsa mesaj
+            // BU KULLANICIYA iletilmez (olay sessizce düşürülür).
+            if (_moderation is not null && _adapter is not null && _appUserId is { } recipientUser
+                && e.SourceType == ChatSourceType.Agent && e.SourceID != UUID.Zero)
+            {
+                var senderUser = _adapter.FindAppUserIdByAgentId(UuidToGuid(e.SourceID));
+                if (senderUser is { } senderId && senderId != recipientUser
+                    && !_moderation.IsChatVisibleAsync(recipientUser, senderId).GetAwaiter().GetResult())
+                {
+                    return;
+                }
+            }
+
             var sourceId = e.SourceID == UUID.Zero ? null : e.SourceID.ToString();
             Publish(WorldEvent.ChatMessage(
                 _sessionId,
@@ -240,6 +267,9 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
             _logger.LogDebug(ex, "chat.message olayı üretilirken hata: SessionId: {SessionId}", _sessionId);
         }
     }
+
+    /// <summary>LMV UUID → Guid (IAgentDirectory Guid alanıyla çalışır).</summary>
+    private static Guid UuidToGuid(UUID uuid) => new(uuid.GetBytes());
 
     // ── Arkadaşlık olay işleyicileri (Faz 09) ─────────────────────────────────
 
@@ -278,6 +308,18 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
             if (friend is null || friend.UUID == UUID.Zero)
             {
                 return; // eksik veri: olay üretilmez (sahte kimlik uydurulmaz)
+            }
+
+            // Faz 14 — gizlilik: arkadaşın ShowOnlineStatus=false ise presence
+            // olayı bu kullanıcıya İLETİLMEZ (çevrimiçi durumu sızdırılmaz).
+            if (_moderation is not null && _adapter is not null)
+            {
+                var subjectUser = _adapter.FindAppUserIdByAgentId(UuidToGuid(friend.UUID));
+                if (subjectUser is { } subject
+                    && !_moderation.CanSeeOnlineStatusAsync(subject).GetAwaiter().GetResult())
+                {
+                    return;
+                }
             }
 
             Publish(WorldEvent.FriendPresence(_sessionId, eventType, friend.UUID.ToString(), ToNullableName(friend.Name)));

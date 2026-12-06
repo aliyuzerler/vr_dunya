@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,6 +10,9 @@ using OpenSimGateway.Application.Assets;
 using OpenSimGateway.Application.Inventory;
 using OpenSimGateway.Application.Ports;
 using OpenSimGateway.Application.WorldEvents;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using OpenSimGateway.Infrastructure.Persistence;
 using OpenSimGateway.Application.Sessions;
 using OpenSimGateway.Domain.Sessions;
 
@@ -238,8 +242,28 @@ public sealed class FakeInventorySource : IInventorySource
     }
 }
 
+/// <summary>Host kurulurken SQLite şemasını oluşturur (test fabrikaları için).</summary>
+public sealed class SqliteSchemaStartupFilter : IStartupFilter
+{
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+    {
+        using var scope = app.ApplicationServices.CreateScope();
+        scope.ServiceProvider.GetRequiredService<GatewayDbContext>().Database.EnsureCreated();
+        next(app);
+    };
+}
+
 public class GatewayTestAppFactory : WebApplicationFactory<Program>
 {
+    private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"gw-tests-{Guid.NewGuid():N}.db");
+
+    /// <summary>
+    /// Faz 14: SQLite dosya veritabanı kullanılsın mı (varsayılan evet — WS ban
+    /// denetimi moderation tablolarına dokunur). Readiness testi DB'siz senaryoyu
+    /// sınadığından kapatır: gerçek Npgsql bağlantı dizesiyle Unhealthy yolu korunur.
+    /// </summary>
+    public bool UseSqliteDatabase { get; set; } = true;
+
     public InMemorySessionRepository SessionRepository { get; } = new();
     public CaptureLoggerProvider LoggerProvider { get; } = new();
 
@@ -273,6 +297,28 @@ public class GatewayTestAppFactory : WebApplicationFactory<Program>
         builder.UseSetting("Gateway:ReconnectGraceSeconds", ReconnectGraceSeconds.ToString());
         builder.ConfigureServices(services =>
         {
+            // Faz 14: WS ban denetimi ModerationService → EF repo → DbContext'e
+            // dokunur. PostgreSQL sandbox'ta yok: aynı DbContext'i SQLite dosyaya
+            // çevir (StoreEconomyTests düzeni; tekil dizin/check/transaction gerçek
+            // çalışır; Postgres doğrulaması env-gated MigrationTests'te).
+            if (UseSqliteDatabase)
+            {
+                services.RemoveAll<DbContextOptions<GatewayDbContext>>();
+                services.RemoveAll<GatewayDbContext>();
+                services.RemoveAll<DbContextOptions>();
+                foreach (var stale in services.Where(d =>
+                             d.ServiceType.IsGenericType
+                             && d.ServiceType.GetGenericTypeDefinition().Name == "IDbContextOptionsConfiguration`1").ToList())
+                {
+                    services.Remove(stale);
+                }
+
+                services.AddDbContext<GatewayDbContext>(options => options.UseSqlite($"Data Source={_dbPath}"));
+
+                // SQLite şeması host kurulurken hazır olsun (tablo yoksa 500 üretmesin).
+                services.AddSingleton<IStartupFilter, SqliteSchemaStartupFilter>();
+            }
+
             // ISessionRepository'yi test double ile değiştir (yukarıdaki etiket notu).
             services.RemoveAll<ISessionRepository>();
             services.AddSingleton<ISessionRepository>(SessionRepository);

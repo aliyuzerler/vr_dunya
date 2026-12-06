@@ -71,7 +71,7 @@ public sealed class InventoryBridgeTests
         var client = new GridClient();
         var sink = new CollectingSink();
         var invalidator = new CountingInvalidator();
-        using var bridge = new LibreMetaverseEventBridge(client, SessionId, sink, NullLogger.Instance, invalidator);
+        using var bridge = new LibreMetaverseEventBridge(client, SessionId, appUserId: null, sink, NullLogger.Instance, adapter: null, inventoryInvalidator: invalidator);
 
         var args = new ItemReceivedEventArgs(NewItem("8f8c1d2e-1111-4222-8333-444455556666", "not defteri"));
         InvokeHandler(bridge, "OnInventoryItemReceived", [bridge, args]);
@@ -90,7 +90,7 @@ public sealed class InventoryBridgeTests
         var client = new GridClient();
         var sink = new CollectingSink();
         var invalidator = new CountingInvalidator();
-        using var bridge = new LibreMetaverseEventBridge(client, SessionId, sink, NullLogger.Instance, invalidator);
+        using var bridge = new LibreMetaverseEventBridge(client, SessionId, appUserId: null, sink, NullLogger.Instance, adapter: null, inventoryInvalidator: invalidator);
 
         var args = new FolderUpdatedEventArgs(new UUID("c7a9e1f2-3333-4444-8555-666677778888"), success: true);
         InvokeHandler(bridge, "OnInventoryFolderUpdated", [bridge, args]);
@@ -108,7 +108,7 @@ public sealed class InventoryBridgeTests
         var client = new GridClient();
         var sink = new CollectingSink();
         var invalidator = new CountingInvalidator();
-        using var bridge = new LibreMetaverseEventBridge(client, SessionId, sink, NullLogger.Instance, invalidator);
+        using var bridge = new LibreMetaverseEventBridge(client, SessionId, appUserId: null, sink, NullLogger.Instance, adapter: null, inventoryInvalidator: invalidator);
 
         var args = new FolderUpdatedEventArgs(new UUID("c7a9e1f2-3333-4444-8555-666677778888"), success: false);
         InvokeHandler(bridge, "OnInventoryFolderUpdated", [bridge, args]);
@@ -122,7 +122,7 @@ public sealed class InventoryBridgeTests
     {
         var client = new GridClient();
         var sink = new CollectingSink();
-        using var bridge = new LibreMetaverseEventBridge(client, SessionId, sink, NullLogger.Instance);
+        using var bridge = new LibreMetaverseEventBridge(client, SessionId, appUserId: null, sink, NullLogger.Instance);
 
         var args = new ItemReceivedEventArgs(NewItem("00000000-0000-0000-0000-000000000000", "geçersiz"));
         InvokeHandler(bridge, "OnInventoryItemReceived", [bridge, args]);
@@ -135,7 +135,7 @@ public sealed class InventoryBridgeTests
     {
         var client = new GridClient();
         var sink = new CollectingSink();
-        using var bridge = new LibreMetaverseEventBridge(client, SessionId, sink, NullLogger.Instance);
+        using var bridge = new LibreMetaverseEventBridge(client, SessionId, appUserId: null, sink, NullLogger.Instance);
 
         var args = new ItemReceivedEventArgs(NewItem("8f8c1d2e-1111-4222-8333-444455556666", "not"));
         InvokeHandler(bridge, "OnInventoryItemReceived", [bridge, args]);

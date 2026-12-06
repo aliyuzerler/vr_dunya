@@ -170,6 +170,117 @@ export const strings = {
       unknown: 'Beklenmeyen hata.',
     },
   },
+  privacy: {
+    title: 'Gizlilik ve Güvenlik',
+    settingsSection: 'Gizlilik Ayarları',
+    dmPermission: 'Kimler mesaj gönderebilsin',
+    dmOptions: { Everyone: 'Herkes', Friends: 'Sadece arkadaşlar', None: 'Kimse' },
+    showOnline: 'Çevrimiçi durumum görünsün',
+    friendVisibility: 'Arkadaş listem görünsün',
+    friendOptions: { Everyone: 'Herkes', Friends: 'Sadece arkadaşlar', Private: 'Gizli' },
+    showLocation: 'Bulunduğum bölge görünsün',
+    saved: 'Ayarlar kaydedildi.',
+    blockedSection: 'Engellenen Kullanıcılar',
+    blockedEmpty: 'Engellenen kullanıcı yok.',
+    blockLabel: 'Kullanıcı kimliğiyle engelle',
+    blockPlaceholder: 'AppUserId (GUID)',
+    blockButton: 'Engelle',
+    unblock: 'Kaldır',
+    reportSection: 'Şikâyet Gönder',
+    reportTargetUser: 'Kullanıcı kimliği',
+    reportTargetPlaceholder: 'AppUserId (GUID)',
+    reportReason: 'Gerekçe',
+    reasons: {
+      Harassment: 'Taciz',
+      Hate: 'Nefret söylemi',
+      Spam: 'Spam',
+      InappropriateContent: 'Uygunsuz içerik',
+      Cheating: 'Hile',
+      PrivacyViolation: 'Gizlilik ihlali',
+      Other: 'Diğer',
+    },
+    reportDescription: 'Açıklama (isteğe bağlı)',
+    reportButton: 'Şikâyeti Gönder',
+    reportSent: 'Şikâyet alındı; durumu Güvenlik bölümünden izlenebilir.',
+    reportsSection: 'Şikâyetlerim',
+    reportsEmpty: 'Henüz şikâyet yok.',
+    statusLabels: {
+      Open: 'Açık',
+      UnderReview: 'Inceleniyor',
+      Actioned: 'Yaptırım uygulandı',
+      Dismissed: 'Reddedildi',
+      Resolved: 'Sonuçlandı',
+      Appealed: 'Itiraz edildi',
+    },
+    exportSection: 'Verilerim',
+    exportButton: 'Verilerimi indir (JSON)',
+    deleteSection: 'Hesabım',
+    deleteButton: 'Hesabımı Sil (7 gün bekleme)',
+    deleteConfirmTitle: 'Hesabını silmek istiyor musun?',
+    deleteConfirmMessage:
+      'Talep 7 gün sonra uygulanır; bu sürede vazgeçebilirsin. Ekonomi kayıtları yasal saklama nedeniyle kalır.',
+    deleteCancel: 'Vazgeç',
+    deleteRequested: 'Silme talebi alındı (7 gün sonra uygulanır).',
+    deleteError: (code: string) => {
+      switch (code) {
+        case 'DELETION_ALREADY_SCHEDULED':
+          return 'Silme talebin zaten bekliyor.';
+        default:
+          return `İstek başarısız (${code}).`;
+      }
+    },
+    authRequired: 'Gizlilik ayarları için giriş gerekli.',
+    offline: 'Ayarlara şu anda ulaşılamıyor.',
+    loading: 'Yükleniyor…',
+  },
+  store: {
+    title: 'Mağaza',
+    walletTitle: 'Cüzdan',
+    balanceLabel: 'Bakiye',
+    balanceValue: (amount: number) => `${amount} APP`,
+    kindLabels: {
+      AvatarCosmetic: 'Kozmetik',
+      Accessory: 'Aksesuar',
+      AnimationEntitlement: 'Animasyon',
+      RoomDecoration: 'Dekorasyon',
+    },
+    buy: 'Satın Al',
+    owned: 'Sahipsin',
+    ownedBadge: 'Sahip',
+    empty: 'Katalog şu an boş.',
+    topupButton: 'SANDBOX kredi yükle (500)',
+    topupNote: 'Sandbox kredi — gerçek ödeme değildir (yalnız geliştirme).',
+    purchaseFailed: (code: string) => {
+      switch (code) {
+        case 'INSUFFICIENT_FUNDS':
+          return 'Bakiye yetersiz (INSUFFICIENT_FUNDS).';
+        case 'PRODUCT_NOT_FOUND':
+          return 'Ürün bulunamadı.';
+        case 'CONCURRENCY_CONFLICT':
+          return 'Eşzamanlı işlem çakışması; tekrar dene.';
+        case 'PROVIDER_UNAVAILABLE':
+          return 'Kredi yükleme bu ortamda kapalı.';
+        default:
+          return `Satın alma başarısız (${code}).`;
+      }
+    },
+    loading: 'Katalog yükleniyor…',
+    authRequired: 'Mağaza için giriş gerekli.',
+    offline: 'Mağazaya şu anda ulaşılamıyor.',
+    unknownError: 'Beklenmeyen bir hata oluştu.',
+    txTitle: 'İşlem Geçmişi',
+    txEmpty: 'Henüz işlem yok.',
+    txKindLabels: {
+      Topup: 'Kredi Yükleme',
+      Purchase: 'Satın Alma',
+      Refund: 'İade',
+      Adjustment: 'Düzeltme',
+    },
+    txAmount: (kind: string, amount: number) =>
+      kind === 'Purchase' ? `-${amount} APP` : `+${amount} APP`,
+    openWallet: 'Cüzdanı Aç',
+    openStore: 'Mağazaya Dön',
+  },
   teleport: {
     panelTitle: 'Işınlanma',
     regionLabel: 'Hedef region',

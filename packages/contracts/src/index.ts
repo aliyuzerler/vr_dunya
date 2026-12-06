@@ -245,6 +245,176 @@ export interface InventoryChangedPayload {
   readonly itemId?: string | null;
 }
 
+// ── REST DTO'ları: cüzdan + mağaza (Faz 13; services/gateway StoreEndpoints) ──
+
+/** Ürün türü (prompts/13 Görev 5). */
+export type StoreProductKind =
+  | 'AvatarCosmetic'
+  | 'Accessory'
+  | 'AnimationEntitlement'
+  | 'RoomDecoration';
+
+/** Mağaza ürünü (fiyat SUNUCUDAN — istemciden fiyat asla gönderilmez). */
+export interface StoreProduct {
+  readonly sku: string;
+  readonly kind: StoreProductKind;
+  readonly name: string;
+  readonly description: string;
+  readonly price: number;
+  readonly currency: 'APP';
+  /** Kullanıcının etkin yetkisi var mı (satın alma UI göstergesi). */
+  readonly owned: boolean;
+}
+
+/** Katalog görünümü (GET /api/v1/store/catalog). */
+export interface StoreCatalogView {
+  readonly currency: 'APP';
+  readonly products: readonly StoreProduct[];
+}
+
+/** Cüzdan işlemi (double-entry ledger'in kullanıcı görünümü). */
+export interface WalletTransactionEntry {
+  readonly reference: string;
+  readonly kind: 'Topup' | 'Purchase' | 'Refund' | 'Adjustment';
+  readonly amount: number;
+  readonly createdAt: string;
+  readonly orderId: string | null;
+}
+
+/** Cüzdan görünümü (GET /api/v1/wallet). */
+export interface WalletView {
+  readonly walletId: string;
+  readonly balance: number;
+  readonly currency: 'APP';
+  readonly transactions: {
+    readonly items: readonly WalletTransactionEntry[];
+    readonly page: number;
+    readonly pageSize: number;
+  };
+}
+
+/** Sandbox kredi yükleme sonucu (GERÇEK ÖDEME DEĞİLDİR — yalnız test/geliştirme). */
+export interface SandboxTopupResult {
+  readonly reference: string;
+  readonly amount: number;
+  readonly balance: number;
+  readonly currency: 'APP';
+}
+
+/** Satın alma sonucu (POST /api/v1/store/purchase — fiyat sunucudan). */
+export interface PurchaseResult {
+  readonly orderId: string;
+  readonly sku: string;
+  readonly price: number;
+  readonly currency: 'APP';
+  readonly status: 'Pending' | 'Completed' | 'Failed' | 'Refunded' | 'Revoked';
+  readonly balance: number;
+}
+
+/** Sahip olunan ürün yetkisi (GET /api/v1/store/entitlements). */
+export interface EntitlementEntry {
+  readonly sku: string;
+  readonly kind: StoreProductKind;
+  readonly name: string;
+  readonly grantedAt: string;
+}
+
+// ── REST DTO'ları: moderasyon + gizlilik (Faz 14; StoreEndpoints) ──────────
+
+/** Şikâyet gerekçe kataloğu (sözleşmeli; serbest metin gerekçe yok). */
+export type ModerationReasonCode =
+  | 'Harassment'
+  | 'Hate'
+  | 'Spam'
+  | 'InappropriateContent'
+  | 'Cheating'
+  | 'PrivacyViolation'
+  | 'Other';
+
+/** Raporlanan hedef türü. */
+export type ModerationTargetType = 'User' | 'Object' | 'ChatMessage';
+
+/** Vaka durumu (Open→UnderReview→Actioned/Dismissed/Resolved; Actioned→Appealed). */
+export type ModerationCaseStatus =
+  | 'Open'
+  | 'UnderReview'
+  | 'Actioned'
+  | 'Dismissed'
+  | 'Resolved'
+  | 'Appealed';
+
+/** Kullanıcının kendi rapor özeti (GET /api/v1/moderation/reports). */
+export interface ModerationReportSummary {
+  readonly caseId: string;
+  readonly status: ModerationCaseStatus;
+  readonly targetType: ModerationTargetType;
+  readonly reasonCode: ModerationReasonCode;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+/** Engellenen kullanıcı girişi (GET /api/v1/moderation/blocks). */
+export interface BlockedUserEntry {
+  readonly appUserId: string;
+  readonly blockedAt: string;
+}
+
+/** Sessize alınan kullanıcı girişi (GET /api/v1/moderation/mutes). */
+export interface MutedUserEntry {
+  readonly appUserId: string;
+  readonly mutedAt: string;
+}
+
+/** DM izni (prompts/14 Görev 4). */
+export type DirectMessagePermission = 'Everyone' | 'Friends' | 'None';
+
+/** Arkadaş listesi görünürlüğü. */
+export type FriendListVisibility = 'Everyone' | 'Friends' | 'Private';
+
+/** Gizlilik ayarları görünümü (GET/PUT /api/v1/privacy/settings). */
+export interface PrivacySettingsView {
+  readonly allowDirectMessages: DirectMessagePermission;
+  readonly showOnlineStatus: boolean;
+  readonly friendListVisibility: FriendListVisibility;
+  readonly showLocation: boolean;
+  readonly updatedAt: string;
+}
+
+/** Hesap verisi dışa aktarma görünümü (GET /api/v1/account/export). */
+export interface AccountExportView {
+  readonly appUserId: string;
+  readonly privacy: {
+    allowDirectMessages: DirectMessagePermission;
+    showOnlineStatus: boolean;
+    friendListVisibility: FriendListVisibility;
+    showLocation: boolean;
+  } | null;
+  readonly blocks: ReadonlyArray<{ blockedAppUserId: string; blockedAt: string }>;
+  readonly mutes: ReadonlyArray<{ mutedAppUserId: string; mutedAt: string }>;
+  readonly reportsFiled: ReadonlyArray<{
+    caseId: string;
+    targetType: string;
+    reasonCode: string;
+    status: string;
+    filedAt: string;
+  }>;
+  readonly wallet: { balance: number; currency: 'APP' } | null;
+  readonly entitlements: ReadonlyArray<{ productId: string; grantedAt: string }>;
+  readonly activeBan: {
+    reasonCode: string;
+    scope: string;
+    bannedUntil: string | null;
+    caseId: string;
+  } | null;
+}
+
+/** Hesap silme talebi görünümü. */
+export interface DeletionRequestView {
+  readonly requestId: string;
+  readonly status: 'Scheduled' | 'Completed' | 'Cancelled';
+  readonly gracePeriodEndsAt: string;
+}
+
 // ── Tipli olay zarfları (kolaylık) ──────────────────────────────────────────
 
 export type SessionStateEvent = EventEnvelope<'session.state', SessionStatePayload>;

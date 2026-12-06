@@ -142,7 +142,7 @@ public sealed class TeleportBridgeTests
     {
         var client = new GridClient();
         var sink = new CollectingSink();
-        using var bridge = new LibreMetaverseEventBridge(client, SessionId, sink, NullLogger.Instance);
+        using var bridge = new LibreMetaverseEventBridge(client, SessionId, appUserId: null, sink, NullLogger.Instance);
 
         var args = new TeleportEventArgs("mesaj", status, TeleportFlags.Default);
         InvokeHandler(bridge, "OnTeleportProgress", [bridge, args]);
@@ -157,7 +157,7 @@ public sealed class TeleportBridgeTests
     {
         var client = new GridClient();
         var sink = new CollectingSink();
-        using var bridge = new LibreMetaverseEventBridge(client, SessionId, sink, NullLogger.Instance);
+        using var bridge = new LibreMetaverseEventBridge(client, SessionId, appUserId: null, sink, NullLogger.Instance);
 
         var args = new TeleportEventArgs("The destination region is full", TeleportStatus.Failed, TeleportFlags.Default);
         InvokeHandler(bridge, "OnTeleportProgress", [bridge, args]);
@@ -185,7 +185,7 @@ public sealed class TeleportBridgeTests
     {
         var client = new GridClient();
         var sink = new CollectingSink();
-        using var bridge = new LibreMetaverseEventBridge(client, SessionId, sink, NullLogger.Instance);
+        using var bridge = new LibreMetaverseEventBridge(client, SessionId, appUserId: null, sink, NullLogger.Instance);
 
         var sim = new Simulator(client, new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 9000), 123_456UL, 256, 256);
         var connected = new SimConnectedEventArgs(sim);

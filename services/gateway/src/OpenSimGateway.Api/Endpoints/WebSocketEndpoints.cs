@@ -40,12 +40,28 @@ public static class WebSocketEndpoints
             HttpContext http,
             SessionService sessions,
             WorldCommandService commands,
-            IOptions<GatewayOptions> gatewayOptions) =>
+            IOptions<GatewayOptions> gatewayOptions,
+            OpenSimGateway.Application.Moderation.ModerationService moderation) =>
         {
             var userId = http.User.GetAppUserId();
             if (userId is null)
             {
                 return Results.Unauthorized();
+            }
+
+            // Faz 14 — ban denetimi (prompts/14 Görev 1): banlı kullanıcı dünya
+            // bağlantısı da açamaz (login reddi yalnız başına yeterli değildir —
+            // süresi dolmuş token'lı banlı kullanıcı WS ile giremez).
+            var activeBan = await moderation.GetActiveBanAsync(userId.Value, http.RequestAborted);
+            if (activeBan is not null)
+            {
+                return Results.Json(
+                    ErrorEnvelope.Create(
+                        code: "USER_BANNED",
+                        message: "Hesabınız moderasyon kararıyla kapatılmış. İtiraz için destek kanallarını kullanın.",
+                        correlationId: http.Items[Middleware.CorrelationIdMiddleware.ItemKey] as string
+                            ?? Guid.NewGuid().ToString()),
+                    statusCode: StatusCodes.Status403Forbidden);
             }
 
             if (!http.WebSockets.IsWebSocketRequest)

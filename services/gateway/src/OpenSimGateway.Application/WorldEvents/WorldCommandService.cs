@@ -23,7 +23,12 @@ public sealed record CommandProcessingResult(bool Accepted, string? RejectionCod
 /// </summary>
 public sealed class WorldCommandService(
     IOpenSimSessionAdapter adapter,
-    ILogger<WorldCommandService> logger) : IDisposable
+    ILogger<WorldCommandService> logger,
+    // Faz 14 (opsiyonel — birim test çiftleri DI'sız çalışır): block politikası
+    // friends.offer hedefine uygulanır (prompts/14: blocked users cannot
+    // interact where policy defines).
+    OpenSimGateway.Application.Ports.IWorldEventModerationFilter? moderationFilter = null,
+    OpenSimGateway.Application.Ports.IAgentDirectory? agentDirectory = null) : IDisposable
 {
     /// <summary>Allowlist + tür bazlı rate limit kuralları (docs/contracts/WEBSOCKET.md).</summary>
     public sealed record RateLimitRule(string Type, int Limit, TimeSpan Window);
@@ -159,7 +164,26 @@ public sealed class WorldCommandService(
                 return CommandProcessingResult.Reject("RATE_LIMITED", $"Komut sınıra ulaştı: {type}.", commandId);
             }
 
-            // 7) Yürütme (adapter)
+            // 7) Faz 14 — block politikası (friends.offer): hedef kullanıcı
+            //    göndereni engellemişse teklif sözleşmeli kodla reddedilir
+            //    (prompts/14: blocked users cannot interact where policy defines).
+            if (command is FriendsOfferCommand offer
+                && moderationFilter is not null && agentDirectory is not null)
+            {
+                var recipientAppUser = agentDirectory.FindAppUserIdByAgentId(offer.AgentId);
+                var senderAppUser = agentDirectory.FindAppUserIdBySessionId(connectionSessionId);
+                if (recipientAppUser is { } recipient && senderAppUser is { } sender
+                    && !await moderationFilter.CanSendFriendRequestAsync(sender, recipient, cancellationToken).ConfigureAwait(false))
+                {
+                    logger.LogWarning(
+                        "friends.offer block reddi: SessionId: {SessionId} | Hedef kullanıcı göndereni engellemiş",
+                        connectionSessionId);
+                    return CommandProcessingResult.Reject("POLICY_VIOLATION",
+                        "Bu kullanıcıya arkadaşlık teklifi gönderemezsin (engelleme politikası).", commandId);
+                }
+            }
+
+            // 8) Yürütme (adapter)
             if (command is HeartbeatCommand)
             {
                 // Heartbeat grid'e gitmez; yalnız etkinlik damgası tazeler (accepted).

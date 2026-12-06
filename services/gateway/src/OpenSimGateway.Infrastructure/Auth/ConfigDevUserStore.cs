@@ -29,4 +29,11 @@ public sealed class ConfigDevUserStore(IOptions<DevAuthOptions> options, ILogger
         logger.LogInformation("Dev kimlik doğrulama başarılı: AppUserId: {AppUserId} (Development)", user.AppUserId);
         return user.AppUserId;
     }
+
+    /// <summary>RBAC rolü (Faz 14): config'ten; bilinmeyen kullanıcı → "user" (least privilege).</summary>
+    public string GetRole(Guid appUserId)
+    {
+        var user = _options.Users.FirstOrDefault(u => u.AppUserId == appUserId);
+        return user?.Role is "moderator" or "admin" ? user.Role : "user";
+    }
 }

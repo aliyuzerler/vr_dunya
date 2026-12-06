@@ -8,6 +8,8 @@ using OpenSimGateway.Api.Endpoints;
 using OpenSimGateway.Api.Health;
 using OpenSimGateway.Api.Handlers;
 using OpenSimGateway.Api.Middleware;
+using OpenSimGateway.Api.Moderation;
+using OpenSimGateway.Api.Authorization;
 using OpenSimGateway.Api.RateLimiting;
 using OpenSimGateway.Application.Auth;
 using OpenSimGateway.Application.Ports;
@@ -26,6 +28,11 @@ builder.Services.AddInfrastructure(builder.Configuration);
 
 // Application: kullanım senaryoları
 builder.Services.AddScoped<SessionService>();
+builder.Services.AddScoped<OpenSimGateway.Application.Store.WalletService>(); // Faz 13: cüzdan + sandbox topup
+builder.Services.AddScoped<OpenSimGateway.Application.Store.PurchaseService>(); // Faz 13: katalog + satın alma/iade/yetki
+builder.Services.AddScoped<OpenSimGateway.Application.Moderation.ModerationService>(); // Faz 14: rapor/block/ban/vaka
+builder.Services.AddScoped<OpenSimGateway.Application.Moderation.PrivacyService>(); // Faz 14: gizlilik ayarları + politika
+builder.Services.AddScoped<OpenSimGateway.Application.Moderation.AccountService>(); // Faz 14: export + hesap silme
 
 // Faz 04: WS komut işleme hattı (allowlist + doğrulama + ownership + rate limit).
 // Scoped: her WS bağlantısı (istek) kendi oturum rate-limit durumuyla izole olur;
@@ -54,6 +61,12 @@ builder.Services.AddSingleton<OpenSimGateway.Application.Inventory.IInventorySou
 builder.Services.AddSingleton<OpenSimGateway.Application.Inventory.IInventoryCacheInvalidator>(sp =>
     sp.GetRequiredService<LibreMetaverseSessionAdapter>());
 builder.Services.AddSingleton<OpenSimGateway.Application.Inventory.InventoryService>();
+
+// Faz 14 — moderasyon/gizlilik: olay hattı filtresi (singleton; çağrı başına
+// scope açar) + agent dizini (adapter'ın ikinci arayüzü).
+builder.Services.AddSingleton<OpenSimGateway.Application.Ports.IWorldEventModerationFilter, WorldEventModerationFilter>();
+builder.Services.AddSingleton<OpenSimGateway.Application.Ports.IAgentDirectory>(sp =>
+    sp.GetRequiredService<LibreMetaverseSessionAdapter>());
 
 // Grid bağlantı ayarları ("OpenSim" bölümü — LoginUri boşken adapter dürüstçe
 // NotAvailable döner; grid yapılandırılmadan sahte bağlantı üretilemez).
@@ -103,6 +116,17 @@ var authOptions = builder.Configuration
     .GetSection(AuthOptions.SectionName)
     .Get<AuthOptions>() ?? new AuthOptions();
 
+// ── RBAC yetkilendirme politikaları (Faz 14 — prompts/14 Görev 6) ───────────
+// "app_role" claim'ine dayanır (JWT): moderator uçları için "moderator"+"admin",
+// admin uçları için yalnız "admin". Least privilege: rolü olmayan → "user".
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(ModerationPolicies.Moderator, policy =>
+        policy.RequireClaim("app_role", "moderator", "admin"));
+    options.AddPolicy(ModerationPolicies.Admin, policy =>
+        policy.RequireClaim("app_role", "admin"));
+});
+
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -120,7 +144,6 @@ builder.Services
             NameClaimType = "app_user_id",
         };
     });
-builder.Services.AddAuthorization();
 
 // ── Health + rate limiting ───────────────────────────────────────────────────
 // Liveness (/health) yalnız sürecin ayakta olduğunu söyler; readiness
@@ -214,6 +237,9 @@ app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.Health
 app.MapSessionEndpoints();
 app.MapAssetEndpoints(); // Faz 08: imzalı asset URL + GLB indirme (PHASE-07 §6 tasarımı)
 app.MapInventoryEndpoints(); // Faz 10: envanter klasör okuma (REST snapshot) + inventory.changed WS sinyali
+app.MapStoreEndpoints(); // Faz 13: cüzdan + mağaza (ledger, katalog, satın alma, iade/yetki)
+app.MapModerationEndpoints(); // Faz 14: rapor/block/mute/ban/itiraz + moderatör vaka uçları
+app.MapPrivacyEndpoints(); // Faz 14: gizlilik ayarları + export + hesap silme
 app.MapWebSocketEndpoint(); // /ws — kimlik doğrulamalı WS iskeleti (Faz 02 Görev 6)
 
 if (app.Environment.IsDevelopment())

@@ -16,8 +16,9 @@ public sealed class JwtTokenService(IOptions<AuthOptions> options, ILogger<JwtTo
 {
     private readonly AuthOptions _options = options.Value;
 
-    public string CreateAccessToken(Guid appUserId)
+    public string CreateAccessToken(Guid appUserId, string role = "user")
     {
+        var normalizedRole = role is "moderator" or "admin" ? role : "user";
         var now = DateTimeOffset.UtcNow;
         var descriptor = new SecurityTokenDescriptor
         {
@@ -33,6 +34,8 @@ public sealed class JwtTokenService(IOptions<AuthOptions> options, ILogger<JwtTo
             {
                 [ClaimTypes.NameIdentifier] = appUserId.ToString(),
                 ["app_user_id"] = appUserId.ToString(),
+                // RBAC (Faz 14): rol claim'i — authorization policy'ler bunu denetler.
+                ["app_role"] = normalizedRole,
             },
         };
 
