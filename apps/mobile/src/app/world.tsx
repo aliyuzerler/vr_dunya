@@ -6,17 +6,20 @@ import { ConnectionStatusBadge } from '@/components/connection-status-badge';
 import { ScreenContainer } from '@/components/screen-container';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { RegionMinimap } from '@/components/world/region-minimap';
 import { Spacing } from '@/constants/theme';
 import { worldConnection } from '@/services/ws/world-connection';
 import { useConnectionStore } from '@/state/connection-store';
+import { useWorldStore } from '@/state/world-store';
 import { strings } from '@/strings';
 
 /**
  * Dünya ekranı (docs/05_UI_UX.md 'Dünya/region yükleme' + '3D world view').
  *
- * Faz 05 kuralı (prompts/05 "UI beklentisi"): 3D renderer henüz yok; sahne
- * alanı AÇIKÇA ETİKETLENMİŞ yer tutucudur. Bağlantı kartındaki veriler
- * canlı WS olay akışından gelir (mock DEĞİL): session.state, region.joined.
+ * Faz 07 durumu (prompts/07): canlı region + nesne verisi 2D minimap ve
+ * istatistiklerle gösterilir (renderer'sız görünürlük). 3D sahne alanı
+ * hâlâ AÇIKÇA ETİKETLENMİŞ yer tutucudur — renderer kararı Faz 06 spike
+ * ölçümüyle kapanacak (PHASE-06.md §5), IWorldRenderer portu hazır.
  *
  * Bağlantı politikası: ekrana girişte bağlanma denenir; bağlantı ekrandan
  * çıkışta kesilmez (lobideki bağlantı kartından yönetilir).
@@ -27,6 +30,14 @@ export default function WorldScreen() {
   const sessionId = useConnectionStore((state) => state.sessionId);
   const regionName = useConnectionStore((state) => state.regionName);
   const lastNotice = useConnectionStore((state) => state.lastNotice);
+
+  const region = useWorldStore((state) => state.region);
+  const entities = useWorldStore((state) => state.entities);
+  const stats = useWorldStore((state) => state.stats);
+
+  const entityList = Object.values(entities);
+  const objectCount = entityList.filter((e) => e.kind === 'object').length;
+  const avatarCount = entityList.filter((e) => e.kind === 'avatar').length;
 
   useEffect(() => {
     worldConnection.connect();
@@ -44,7 +55,28 @@ export default function WorldScreen() {
         <Row label={strings.connection.sessionStatus} value={sessionStatus ?? '—'} />
         <Row label={strings.world.sessionLabel} value={sessionId ?? '—'} />
         <Row label={strings.world.regionLabel} value={regionName ?? strings.world.regionUnknown} />
+        {region !== null ? (
+          <Row
+            label={strings.world.regionSizeLabel}
+            value={`${String(region.sizeX)} × ${String(region.sizeY)} m`}
+          />
+        ) : null}
+        <Row label={strings.world.objectCountLabel} value={String(objectCount)} />
+        <Row label={strings.world.avatarCountLabel} value={String(avatarCount)} />
+        <Row
+          label={strings.world.eventStatsLabel}
+          value={`upsert ${String(stats.objectUpserts)}, dup ${String(stats.duplicatesIgnored)}, eski ${String(stats.outOfOrderIgnored)}, kaldırma ${String(stats.objectRemoves)}, tahliye ${String(stats.evicted)}`}
+        />
       </ThemedView>
+
+      {region !== null ? (
+        <ThemedView type="backgroundElement" style={styles.card} testID="world-region-map">
+          <ThemedText type="smallBold" style={styles.cardTitle}>
+            {strings.world.minimapTitle}
+          </ThemedText>
+          <RegionMinimap sizeX={region.sizeX} sizeY={region.sizeY} entities={entityList} />
+        </ThemedView>
+      ) : null}
 
       {lastNotice !== null ? (
         <ThemedView type="backgroundSelected" style={styles.card} testID="world-notice">

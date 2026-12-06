@@ -114,6 +114,8 @@ export interface ObjectUpsertPayload {
   readonly parentId: number;
   readonly text?: string | null;
   readonly clickAction?: string | null;
+  /** Renderer-eşlenebilir prim şekli (Faz 07); eşlenemezse null/eksik → fallback. */
+  readonly shape?: 'Box' | 'Sphere' | 'Cylinder' | 'Sculpt' | null;
 }
 
 /** world.object.remove — nesne kaldırıldı (GERÇEK: KillObjects). */

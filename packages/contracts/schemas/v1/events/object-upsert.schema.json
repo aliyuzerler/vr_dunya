@@ -130,6 +130,20 @@
       "null"
      ],
      "maxLength": 32
+    },
+    "shape": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "Box",
+      "Sphere",
+      "Cylinder",
+      "Sculpt",
+      null
+     ],
+     "description": "Renderer-eşlenebilir prim şekli (Faz 07: PrimData profile/path kombinasyonundan; eşlenemezse null — istemci fallback geometri + debug label kullanır)."
     }
    }
   }

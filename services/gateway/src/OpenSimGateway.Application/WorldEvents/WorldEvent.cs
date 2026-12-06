@@ -145,7 +145,8 @@ public sealed record WorldEvent
         double sy,
         double sz,
         uint parentId,
-        string? text = null) =>
+        string? text = null,
+        string? shape = null) =>
         Create("world.object.upsert", sessionId, new
         {
             objectId,
@@ -156,6 +157,7 @@ public sealed record WorldEvent
             scale = new { x = sx, y = sy, z = sz },
             parentId,
             text,
+            shape,
         }, coalescingKey: "object:" + objectId);
 
     public static WorldEvent ObjectRemove(Guid sessionId, string objectId, uint localId) =>

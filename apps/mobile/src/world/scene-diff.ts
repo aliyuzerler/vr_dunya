@@ -38,10 +38,14 @@ export function entityChanged(a: WorldEntity, b: WorldEntity): boolean {
     rot ||
     scale ||
     a.kind !== b.kind ||
-    a.name !== b.name ||
+    a.text !== b.text ||
     a.animated !== b.animated ||
     a.origin !== b.origin ||
-    a.mesh.type !== b.mesh.type
+    a.mesh.type !== b.mesh.type ||
+    a.shape !== b.shape ||
+    a.pcode !== b.pcode ||
+    a.parentIdLocal !== b.parentIdLocal ||
+    a.localId !== b.localId
   );
 }
 

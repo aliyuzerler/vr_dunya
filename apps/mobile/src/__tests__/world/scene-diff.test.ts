@@ -1,18 +1,24 @@
 import type { WorldEntity, WorldScene } from '@/world/world-entity';
 import { diffWorldScene, entityChanged } from '@/world/scene-diff';
 
-/** Test varlığı üretici — renderer'dan bağımsız model (Görev 5). */
+/** Test varlığı üretici — renderer'dan bağımsız model (Görev 1, Faz 07). */
 function entity(overrides: Partial<WorldEntity> = {}): WorldEntity {
   return {
     id: 'a-1',
+    localId: 1,
+    regionHandle: null,
     kind: 'avatar',
     position: { x: 1, y: 2, z: 3 },
     rotation: { x: 0, y: 0, z: 0, w: 1 },
     scale: { x: 1, y: 1, z: 1 },
     mesh: { type: 'placeholder-box', size: { x: 1, y: 1, z: 1 } },
-    name: null,
+    pcode: 'Avatar',
+    shape: 'Fallback',
+    parentIdLocal: 0,
+    text: null,
     animated: false,
     origin: 'opensim',
+    updatedAtMs: 1000,
     ...overrides,
   };
 }
@@ -79,7 +85,7 @@ describe('diffWorldScene', () => {
 
 describe('entityChanged', () => {
   it('yalnız ad değişimi fark sayılır', () => {
-    expect(entityChanged(entity({ name: null }), entity({ name: 'Ayşe' }))).toBe(true);
+    expect(entityChanged(entity({ text: null }), entity({ text: 'Ayşe' }))).toBe(true);
   });
 
   it('origin etiketi değişimi fark sayılır (mock karışması önlenir)', () => {

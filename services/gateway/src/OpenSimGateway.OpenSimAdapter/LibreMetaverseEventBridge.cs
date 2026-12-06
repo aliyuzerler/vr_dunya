@@ -164,6 +164,11 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
             var objectId = prim.ID.ToString();
             _tracked[prim.LocalID] = (objectId, IsAvatar: false);
             var text = string.IsNullOrWhiteSpace(prim.Text) ? null : prim.Text;
+            // Renderer-eşlenebilir alt küme (prompts/07 Görev 4): box/sphere/
+            // cylinder Faz 06 hattıyla aynı kombinasyonlardan; sculpt ayrıca
+            // işaretlenir; kalan her şey null → istemci fallback (Görev 6).
+            var shape = PrimShapeMapper.Map(prim.PrimData)
+                ?? (prim.Sculpt is not null ? PrimShapeMapper.Sculpt : null);
 
             Publish(WorldEvent.ObjectUpsert(
                 _sessionId, objectId, prim.LocalID, prim.PrimData.PCode.ToString(),
@@ -171,7 +176,8 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
                 prim.Rotation.X, prim.Rotation.Y, prim.Rotation.Z, prim.Rotation.W,
                 prim.Scale.X, prim.Scale.Y, prim.Scale.Z,
                 prim.ParentID,
-                text));
+                text,
+                shape));
         }
         catch (Exception ex)
         {

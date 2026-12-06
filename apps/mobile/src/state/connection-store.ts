@@ -14,6 +14,7 @@ import type {
 import { create } from 'zustand';
 
 import type { WorldConnectionStatus } from '@/services/ws/world-socket';
+import { useWorldStore } from '@/state/world-store';
 
 export interface ConnectionStoreState {
   /** Taşıma durumu (ConnectionStatusBadge bu ekseni gösterir). */
@@ -50,6 +51,9 @@ export function createConnectionStore() {
 
     applyEvent(event) {
       set({ lastEventAt: Date.now() });
+      // Dünya olayları (region/object/avatar) world-store'a dağıtılır
+      // (prompts/07 Görev 5: gateway event'lerinden sahne durumu).
+      useWorldStore.getState().applyEvent(event);
       switch (event.type) {
         case 'session.state': {
           const payload = event.payload as SessionStatePayload;
@@ -88,6 +92,7 @@ export function createConnectionStore() {
         lastEventAt: null,
         lastNotice: null,
       });
+      useWorldStore.getState().reset();
     },
   }));
 }
