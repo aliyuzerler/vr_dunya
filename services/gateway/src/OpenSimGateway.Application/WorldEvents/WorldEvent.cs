@@ -119,6 +119,14 @@ public sealed record WorldEvent
     public static WorldEvent FriendRemoved(Guid sessionId, string friendId, string? name) =>
         Create("friends.removed", sessionId, new { friendId, name });
 
+    /// <summary>
+    /// inventory.changed — envanter değişim bildirimi (Faz 10'dan GERÇEK: ItemReceived /
+    /// FolderUpdated). Snapshot verisi REST ucuyla (GET .../inventory/folders/{id}) alınır;
+    /// istemci bu olayı yeniden çekme sinyali olarak kullanır.
+    /// </summary>
+    public static WorldEvent InventoryChanged(Guid sessionId, string kind, Guid? folderId, Guid? itemId) =>
+        Create("inventory.changed", sessionId, new { kind, folderId, itemId });
+
     public static WorldEvent AvatarUpsert(
         Guid sessionId,
         string avatarId,

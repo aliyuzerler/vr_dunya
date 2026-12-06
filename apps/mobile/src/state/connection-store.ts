@@ -16,6 +16,7 @@ import { create } from 'zustand';
 import type { WorldConnectionStatus } from '@/services/ws/world-socket';
 import { useChatStore } from '@/state/chat-store';
 import { useFriendsStore } from '@/state/friends-store';
+import { applyInventoryEvent, useInventoryStore } from '@/state/inventory-store';
 import { useWorldStore } from '@/state/world-store';
 import { avatarInterpolationBuffer } from '@/world/avatar-interpolation';
 
@@ -67,6 +68,8 @@ export function createConnectionStore() {
       // Sohbet + arkadaşlık olayları kendi store'larına dağıtılır (Faz 09).
       useChatStore.getState().applyEvent(event);
       useFriendsStore.getState().applyEvent(event);
+      // Envanter değişim sinyali: ilgili klasör bayatlanır → ekran yeniden çeker (Faz 10).
+      applyInventoryEvent(event, useInventoryStore.getState());
       switch (event.type) {
         case 'session.state': {
           const payload = event.payload as SessionStatePayload;
@@ -110,6 +113,7 @@ export function createConnectionStore() {
       useWorldStore.getState().reset();
       useChatStore.getState().reset();
       useFriendsStore.getState().reset();
+      useInventoryStore.getState().reset();
       avatarInterpolationBuffer.reset();
     },
   }));

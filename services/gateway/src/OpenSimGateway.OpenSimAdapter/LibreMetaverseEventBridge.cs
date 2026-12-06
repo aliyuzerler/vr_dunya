@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using LibreMetaverse;
 using Microsoft.Extensions.Logging;
+using OpenSimGateway.Application.Inventory;
 using OpenSimGateway.Application.WorldEvents;
 
 namespace OpenSimGateway.OpenSimAdapter;
@@ -19,6 +20,8 @@ namespace OpenSimGateway.OpenSimAdapter;
 ///   ObjectUpdate → world.object.upsert (avatarlar hariç)
 ///   KillObjects → world.avatar.remove / world.object.remove (yalnız izlenen localId)
 ///   Disconnected → system.warning (GRID_DISCONNECTED)
+///   ItemReceived → inventory.changed(ItemCreated) (Faz 10)
+///   FolderUpdated → inventory.changed(FolderChanged) (Faz 10)
 /// Bilinmeyen paket/olay: yok sayılır ve çökertmez (AGENTS.md §5).
 /// </summary>
 internal sealed class LibreMetaverseEventBridge : IDisposable
@@ -27,18 +30,21 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
     private readonly Guid _sessionId;
     private readonly IWorldEventSink _sink;
     private readonly ILogger _logger;
+    private readonly IInventoryCacheInvalidator? _inventoryInvalidator;
 
     /// <summary>localId → (UUID, avatar mı). KillObjects yalnız localId verir; UUID bu tablodan çözülür.</summary>
     private readonly ConcurrentDictionary<uint, (string Id, bool IsAvatar)> _tracked = new();
 
     private int _disposed;
 
-    public LibreMetaverseEventBridge(GridClient client, Guid sessionId, IWorldEventSink sink, ILogger logger)
+    public LibreMetaverseEventBridge(GridClient client, Guid sessionId, IWorldEventSink sink, ILogger logger,
+        IInventoryCacheInvalidator? inventoryInvalidator = null)
     {
         _client = client;
         _sessionId = sessionId;
         _sink = sink;
         _logger = logger;
+        _inventoryInvalidator = inventoryInvalidator;
     }
 
     /// <summary>Olay aboneliklerini bağlar (login ÖNCESİ çağrılır: SimConnected login sırasında gelir).</summary>
@@ -59,6 +65,10 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
         _client.Friends.FriendshipOffered += OnFriendshipOffered;
         _client.Friends.FriendshipResponse += OnFriendshipResponse;
         _client.Friends.FriendshipTerminated += OnFriendshipTerminated;
+
+        // Envanter değişim olayları (Faz 10 — GERÇEK: Inventory yöneticisi).
+        _client.Inventory.ItemReceived += OnInventoryItemReceived;
+        _client.Inventory.FolderUpdated += OnInventoryFolderUpdated;
     }
 
     /// <summary>Abonelikleri kaldırır; izleme tablosu temizlenir.</summary>
@@ -83,6 +93,9 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
         _client.Friends.FriendshipOffered -= OnFriendshipOffered;
         _client.Friends.FriendshipResponse -= OnFriendshipResponse;
         _client.Friends.FriendshipTerminated -= OnFriendshipTerminated;
+
+        _client.Inventory.ItemReceived -= OnInventoryItemReceived;
+        _client.Inventory.FolderUpdated -= OnInventoryFolderUpdated;
         _tracked.Clear();
     }
 
@@ -231,6 +244,49 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
     /// <summary>Boş/boşluklu ad → null (şema: name string|null; sahte ad uydurulmaz).</summary>
     private static string? ToNullableName(string? name) =>
         string.IsNullOrWhiteSpace(name) ? null : name;
+
+    // ── Envanter değişim işleyicileri (Faz 10) ────────────────────────────────
+    // Değişim bildirimidir: snapshot verisi REST ucuyla alınır; istemci yeniden
+    // çekme sinyali olarak kullanır. Cache invalidator (adapter) tetiklenir.
+
+    private void OnInventoryItemReceived(object? sender, ItemReceivedEventArgs e)
+    {
+        try
+        {
+            var item = e.Item;
+            if (item is null || item.UUID == UUID.Zero)
+            {
+                return;
+            }
+
+            var itemId = Guid.Parse(item.UUID.ToString());
+            Guid? parentId = item.ParentUUID == UUID.Zero ? null : Guid.Parse(item.ParentUUID.ToString());
+            Publish(WorldEvent.InventoryChanged(_sessionId, "ItemCreated", parentId, itemId));
+            _inventoryInvalidator?.InvalidateSession(_sessionId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "inventory.changed(ItemCreated) üretilirken hata: SessionId: {SessionId}", _sessionId);
+        }
+    }
+
+    private void OnInventoryFolderUpdated(object? sender, FolderUpdatedEventArgs e)
+    {
+        try
+        {
+            if (!e.Success || e.FolderID == UUID.Zero)
+            {
+                return; // başarısız klasör güncellemesi değişim bildirimi değildir
+            }
+
+            Publish(WorldEvent.InventoryChanged(_sessionId, "FolderChanged", Guid.Parse(e.FolderID.ToString()), null));
+            _inventoryInvalidator?.InvalidateSession(_sessionId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "inventory.changed(FolderChanged) üretilirken hata: SessionId: {SessionId}", _sessionId);
+        }
+    }
 
     private void OnAvatarUpdate(object? sender, AvatarUpdateEventArgs e)
     {

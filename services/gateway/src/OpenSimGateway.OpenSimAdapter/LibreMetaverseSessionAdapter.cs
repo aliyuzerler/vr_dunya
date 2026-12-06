@@ -7,6 +7,7 @@ using LibreMetaverse.Rendering;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OpenSimGateway.Application.Assets;
+using OpenSimGateway.Application.Inventory;
 using OpenSimGateway.Application.Ports;
 using OpenSimGateway.Application.WorldEvents;
 
@@ -35,10 +36,10 @@ internal sealed record ActiveGridSession(GridClient Client, LibreMetaverseEventB
 /// YAZILMAZ — yalnız oturum kimliği + sonuç kodu (LoggingRedactionTests +
 /// GridLoginIntegrationTests güvencesi).
 /// </summary>
-public sealed class LibreMetaverseSessionAdapter(
+public sealed partial class LibreMetaverseSessionAdapter(
     IOptions<OpenSimAdapterOptions> options,
     IOpenSimCredentialStore credentialStore,
-    ILogger<LibreMetaverseSessionAdapter> logger) : IOpenSimSessionAdapter, IAssetContentSource
+    ILogger<LibreMetaverseSessionAdapter> logger) : IOpenSimSessionAdapter, IAssetContentSource, IInventorySource, IInventoryCacheInvalidator
 {
     private readonly OpenSimAdapterOptions _options = options.Value;
 
@@ -92,7 +93,7 @@ public sealed class LibreMetaverseSessionAdapter(
         // 5) Login (LibreMetaverse): oturum başına yeni GridClient + olay köprüsü.
         //    Köprü login ÖNCESİ bağlanır: SimConnected/region.joined login sırasında gelir.
         var client = new GridClient();
-        var bridge = new LibreMetaverseEventBridge(client, sessionId, events, logger);
+        var bridge = new LibreMetaverseEventBridge(client, sessionId, events, logger, this);
         try
         {
             bridge.Attach();
@@ -162,6 +163,9 @@ public sealed class LibreMetaverseSessionAdapter(
         {
             return; // idempotent: bu oturum için canlı grid bağlantısı yok
         }
+
+        // Envanter klasör önbelleği oturumla birlikte düşer (bellek sızıntısı yok — Faz 10).
+        _inventoryCache.TryRemove(sessionId, out _);
 
         try
         {

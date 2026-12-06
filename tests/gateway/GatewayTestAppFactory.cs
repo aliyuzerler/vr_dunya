@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using OpenSimGateway.Application.Assets;
+using OpenSimGateway.Application.Inventory;
 using OpenSimGateway.Application.Ports;
 using OpenSimGateway.Application.WorldEvents;
 using OpenSimGateway.Application.Sessions;
@@ -201,6 +202,27 @@ public sealed class FakeAssetContentSource : IAssetContentSource
     }
 }
 
+/// <summary>
+/// AÇIKÇA ETİKETLENMİŞ TEST DOUBLE (AGENTS.md §9): envanter kaynağı —
+/// LibreMetaverse Store + FolderContentsAsync hattının yerine geçer.
+/// </summary>
+public sealed class FakeInventorySource : IInventorySource
+{
+    public int Calls { get; private set; }
+
+    /// <summary>Klasör sonucu üreten kancası; null ise NotFound.</summary>
+    public Func<Guid, Guid?, InventoryFetchResult>? Handler { get; set; }
+
+    public Task<InventoryFetchResult> GetFolderAsync(Guid sessionId, Guid? folderId, CancellationToken cancellationToken = default)
+    {
+        Calls++;
+        return Task.FromResult(
+            Handler is null
+                ? InventoryFetchResult.NotFound()
+                : Handler(sessionId, folderId));
+    }
+}
+
 public class GatewayTestAppFactory : WebApplicationFactory<Program>
 {
     public InMemorySessionRepository SessionRepository { get; } = new();
@@ -219,6 +241,11 @@ public class GatewayTestAppFactory : WebApplicationFactory<Program>
     public bool UseFakeAssetSource { get; set; } = true;
 
     public FakeAssetContentSource FakeAssets { get; } = new();
+
+    /// <summary>Faz 10: envanter kaynağı test double'ı (varsayılan açıksa kullanılır).</summary>
+    public bool UseFakeInventorySource { get; set; } = true;
+
+    public FakeInventorySource FakeInventory { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -245,6 +272,13 @@ public class GatewayTestAppFactory : WebApplicationFactory<Program>
                 // Gerçek prim→GLB kaynağını etiketli fake ile değiştir (sandbox'ta grid yok).
                 services.RemoveAll<IAssetContentSource>();
                 services.AddSingleton<IAssetContentSource>(FakeAssets);
+            }
+
+            if (UseFakeInventorySource)
+            {
+                // Gerçek envanter kaynağını etiketli fake ile değiştir (sandbox'ta grid yok).
+                services.RemoveAll<IInventorySource>();
+                services.AddSingleton<IInventorySource>(FakeInventory);
             }
         });
     }

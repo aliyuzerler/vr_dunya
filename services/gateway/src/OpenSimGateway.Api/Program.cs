@@ -33,13 +33,27 @@ builder.Services.AddScoped<SessionService>();
 builder.Services.AddScoped<WorldCommandService>();
 
 // OpenSimAdapter: gerçek LibreMetaverse grid adapter'ı (Faz 03 — login/logout).
+// REST yanıtlarında enum'lar AD olarak serileştirilir (Faz 10: inventory
+// entry kind = "Folder"/"Item" — istemci sözleşmesi metin tabanlıdır).
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+});
+
 // SINGLETON: oturum registry'si (GridClient'lar) süreç ömründe yaşar; WS bağlantıları
 // istek kapsamlarını aşar. Faz 08: aynı örnek IAssetContentSource'u da karşılar
 // (canlı oturumun region'ındaki prim → MeshFoundry → GLB hattı).
+// Faz 10: aynı örnek IInventorySource/IInventoryCacheInvalidator'ü de karşılar
+// (Store yerel ağacı + FolderContentsAsync caps hattı; bridge değişim olaylarında cache düşürür).
 builder.Services.AddSingleton<LibreMetaverseSessionAdapter>();
 builder.Services.AddSingleton<IOpenSimSessionAdapter>(sp => sp.GetRequiredService<LibreMetaverseSessionAdapter>());
 builder.Services.AddSingleton<OpenSimGateway.Application.Assets.IAssetContentSource>(sp =>
     sp.GetRequiredService<LibreMetaverseSessionAdapter>());
+builder.Services.AddSingleton<OpenSimGateway.Application.Inventory.IInventorySource>(sp =>
+    sp.GetRequiredService<LibreMetaverseSessionAdapter>());
+builder.Services.AddSingleton<OpenSimGateway.Application.Inventory.IInventoryCacheInvalidator>(sp =>
+    sp.GetRequiredService<LibreMetaverseSessionAdapter>());
+builder.Services.AddSingleton<OpenSimGateway.Application.Inventory.InventoryService>();
 
 // Grid bağlantı ayarları ("OpenSim" bölümü — LoginUri boşken adapter dürüstçe
 // NotAvailable döner; grid yapılandırılmadan sahte bağlantı üretilemez).
@@ -199,6 +213,7 @@ app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.Health
 
 app.MapSessionEndpoints();
 app.MapAssetEndpoints(); // Faz 08: imzalı asset URL + GLB indirme (PHASE-07 §6 tasarımı)
+app.MapInventoryEndpoints(); // Faz 10: envanter klasör okuma (REST snapshot) + inventory.changed WS sinyali
 app.MapWebSocketEndpoint(); // /ws — kimlik doğrulamalı WS iskeleti (Faz 02 Görev 6)
 
 if (app.Environment.IsDevelopment())

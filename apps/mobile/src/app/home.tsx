@@ -79,6 +79,12 @@ export default function HomeScreen() {
           <Link href="/friends">
             <ThemedText type="linkPrimary">{strings.home.openFriends}</ThemedText>
           </Link>
+          <Link href="/inventory">
+            <ThemedText type="linkPrimary">{strings.inventory.title}</ThemedText>
+          </Link>
+          <Link href="/wardrobe">
+            <ThemedText type="linkPrimary">{strings.wardrobe.title}</ThemedText>
+          </Link>
           <Link href="/settings">
             <ThemedText type="linkPrimary">{strings.home.openSettings}</ThemedText>
           </Link>

@@ -26,6 +26,49 @@ export interface AppSessionSummary {
   readonly closedAt: string | null;
 }
 
+/** Öğe izin özeti (sahip bakış açısı — Faz 10 REST DTO, API.md). */
+export interface InventoryPermissionsSummary {
+  readonly canCopy: boolean;
+  readonly canModify: boolean;
+  readonly canTransfer: boolean;
+}
+
+/** Envanter girişi: klasör ya da öğe (kind discriminator). */
+export interface InventoryEntry {
+  readonly id: string;
+  readonly kind: 'Folder' | 'Item';
+  readonly name: string;
+  readonly parentId: string | null;
+  readonly ownerId: string;
+  readonly assetId: string | null;
+  readonly assetType: string | null;
+  readonly inventoryType: string | null;
+  readonly descendentCount: number | null;
+  readonly permissions: InventoryPermissionsSummary | null;
+  /** Öğe sahibi oturum agent'ı + asset kimliği var (bilgilendirici; indirme sonraki fazlarda). */
+  readonly assetFetchable: boolean;
+}
+
+/** Envanter klasör özeti (REST yanıtı içinde). */
+export interface InventoryFolderView {
+  readonly folderId: string;
+  readonly name: string;
+  readonly parentId: string | null;
+  readonly descendentCount: number | null;
+  readonly ownedBySession: boolean;
+}
+
+/** Sayfalı klasör görüntüsü (GET .../inventory/folders yanıtı). */
+export interface InventoryFolderPage {
+  readonly folder: InventoryFolderView;
+  readonly agentId: string;
+  readonly page: number;
+  readonly pageSize: number;
+  readonly totalEntries: number;
+  readonly hasMore: boolean;
+  readonly entries: readonly InventoryEntry[];
+}
+
 /** Ağ katmanı hatası: gateway'e ulaşılamadı / timeout. UI offline state için kullanır. */
 export class GatewayOfflineError extends Error {
   constructor(cause?: unknown) {
@@ -145,6 +188,32 @@ export class GatewayApiClient {
       {
         token: accessToken,
       },
+    );
+  }
+
+  /**
+   * Envanter klasör sayfası (Faz 10 — GET /api/v1/sessions/{id}/inventory/folders[/{folderId}]).
+   * folderId verilmezse kök klasör döner; page/pageSize servis tarafında kelepçelenir.
+   * Öğe asset indirme bu fazda YOKTUR — assetFetchable bilgilendirmedir.
+   */
+  async getInventoryFolder(
+    accessToken: string,
+    sessionId: string,
+    options: { folderId?: string; page?: number; pageSize?: number } = {},
+  ): Promise<InventoryFolderPage> {
+    const suffix = options.folderId ? `/${encodeURIComponent(options.folderId)}` : '';
+    const params: string[] = [];
+    if (options.page !== undefined) {
+      params.push(`page=${options.page}`);
+    }
+    if (options.pageSize !== undefined) {
+      params.push(`pageSize=${options.pageSize}`);
+    }
+    const query = params.length > 0 ? `?${params.join('&')}` : '';
+    return this.request<InventoryFolderPage>(
+      'GET',
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}/inventory/folders${suffix}${query}`,
+      { token: accessToken },
     );
   }
 

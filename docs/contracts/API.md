@@ -44,6 +44,7 @@ Faz 02 itibarıyla geçerli REST uçları. Oturum durumu ve WS akışı: [WEBSOC
 | `/api/v1/sessions/{id}` | GET | Bearer | Oturum detayı; **ownership denetimi** başkasının oturumunda `SESSION_NOT_FOUND` (404) |
 | `/api/v1/sessions/{sessionId}/assets/{assetId}/signed-url` | POST | Bearer | **Faz 08**: kendi oturumu için kısa ömürlü imzalı asset URL'si üretir → `{url, expiresAtUnixSeconds, assetId, sessionId, ttlSeconds}`. Başkasının oturumu 404; `Assets:SigningKey` yapılandırılmamışsa 503. |
 | `/api/v1/assets/{assetId}.glb` | GET | İmza (anonim) | **Faz 08**: imzalı URL'den GLB indirme — `?sessionId=&exp=&sig=` (HMAC-SHA256, unix saniye exp). MIME allowlist: yalnız `model/gltf-binary`; gövde ≤ `Assets:MaxGlbBytes` (2 MB); `assets` rate limit; disk cache TTL'li. Hata kodları: `ASSET_REQUEST_INVALID` (400), `ASSET_SIGNATURE_EXPIRED` (401), `ASSET_SIGNATURE_INVALID` (403), `ASSET_NOT_FOUND` (404), `ASSET_TOO_LARGE` (413), `ASSET_UNSUPPORTED` (422), `ASSET_SOURCE_TIMEOUT` (504), `ASSET_SIGNING_UNAVAILABLE` (503). |
+| `/api/v1/sessions/{sessionId}/inventory/folders[/{folderId}]` | GET | Bearer | **Faz 10**: grid envanteri klasör sayfası (snapshot okuma). `folderId` yoksa kök klasör; `?page=&pageSize=` (page ≥1, pageSize 1..100, varsayılan 50). Yanıt: `{folder, agentId, page, pageSize, totalEntries, hasMore, entries[]}` (§aşağıda). WS `inventory.changed` sinyali bayatlar → yeniden çekme. Kaynak: LibreMetaverse Store yerel ağacı + FolderContentsAsync caps hattı; sahte veri yok. Hata kodları: `SESSION_NOT_FOUND` (404 sahiplik), `FOLDER_NOT_FOUND` (404 — üst klasörü hiç açılmamış klasöre doğrudan istek; kökten gezinme akışı bunu yaşamaz), `INVENTORY_NOT_ACTIVE` (409 canlı grid bağlantısı yok), `INVENTORY_UNAVAILABLE` (502 grid servisi yanıt vermedi). Öğe asset İNDİRME bu fazda yok — `assetFetchable` bilgilendirmedir. |
 | `/ws` | GET (upgrade) | Bearer | WebSocket — bkz. [WEBSOCKET.md](./WEBSOCKET.md) |
 | `/openapi/v1.json` | GET | - | OpenAPI dokümanı (yalnız Development) |
 | `/dev/error` | GET | - | Yalnız Development: hata zarfını denemek için kasıtlı 500 |
@@ -63,6 +64,31 @@ Faz 02 itibarıyla geçerli REST uçları. Oturum durumu ve WS akışı: [WEBSOC
 ```
 
 **Kapsam kuralı**: `AppSessionDto` yalnız oturum ömrü/durumunu taşır. OpenSimulator protokolünün gizli verileri (circuit code, session key, seed capability URL'leri, grid parolası) bu DTO'da ve hiçbir public sözleşmede **yoktur**; bunlar Faz 03'te yalnız OpenSimAdapter katmanının içinde yaşayacak. `openSimAgentId` de (avatar UUID) Faz 03 kararına kadar bilinçli olarak DTO dışıdır.
+
+### InventoryFolderPage (Faz 10 — envanter klasör sayfası)
+
+```json
+{
+  "folder": { "folderId": "d7a9e1f2-...", "name": "My Inventory", "parentId": null, "descendentCount": 3, "ownedBySession": true },
+  "agentId": "11111111-1111-4111-8111-111111111111",
+  "page": 1,
+  "pageSize": 50,
+  "totalEntries": 3,
+  "hasMore": false,
+  "entries": [
+    { "id": "c7a9e1f2-...", "kind": "Folder", "name": "Kıyafetler", "parentId": "d7a9e1f2-...",
+      "ownerId": "11111111-...", "assetId": null, "assetType": null, "inventoryType": "Folder",
+      "descendentCount": 3, "permissions": null, "assetFetchable": false },
+    { "id": "8f8c1d2e-...", "kind": "Item", "name": "not defteri", "parentId": "d7a9e1f2-...",
+      "ownerId": "11111111-...", "assetId": "9a9d2e3f-...", "assetType": "Notecard",
+      "inventoryType": "Notecard", "descendentCount": null,
+      "permissions": { "canCopy": true, "canModify": true, "canTransfer": false },
+      "assetFetchable": true }
+  ]
+}
+```
+
+**Ownership ayrımı**: `assetFetchable` yalnız öğenin sahibi oturum agent'ıysa (`ownerId == agentId`) ve asset kimliği varsa doğrudur; kütüphane klasörlerinde `folder.ownedBySession=false` döner. Enum'lar string serileştirilir (`kind`, `inventoryType`, `assetType`). Cache: gateway tarafında oturum+klasör TTL 45 sn; `inventory.changed` olayları anında düşürür.
 
 ## Rate limit (Faz 02)
 

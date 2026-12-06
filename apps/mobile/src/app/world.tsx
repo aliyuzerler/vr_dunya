@@ -136,6 +136,9 @@ export default function WorldScreen() {
         <Link href="/chat" testID="world-open-chat">
           <ThemedText type="linkPrimary">{strings.chat.title}</ThemedText>
         </Link>
+        <Link href="/inventory" testID="world-open-inventory">
+          <ThemedText type="linkPrimary">{strings.inventory.title}</ThemedText>
+        </Link>
         <ThemedText
           type="linkPrimary"
           onPress={() => {
