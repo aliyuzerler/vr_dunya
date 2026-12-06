@@ -14,6 +14,18 @@ OpenSimulator tabanlı sosyal sanal dünya istemcisi: React Native mobil uygulam
 - **Faz 07 tamamlandı (2026-12-06, PASS)** — dünya sahnesi ve nesne gösterimi (renderer'sız görünürlük): gateway'e prim şekil zenginleştirmesi (`PrimShapeMapper`: profile/path → Box/Sphere/Cylinder/Sculpt; Faz 06 spike kombinasyonlarıyla birebir) + sözleşmeye opsiyonel `shape` alanı; istemcide renderer-bağımsız WorldEntity (localId/regionHandle/pcode/shape/timestamp), koordinat adapter'ı (OS→Y-up right-handed; **konjugasyonla** dönüş taşıma — vektör-düzeyi fiziksel testlerle), dünya store'u (duplicate/out-of-order/eviction korumaları + sayaçlar), cull/LOD/coalesce/evict politikaları, fallback geometri + debug label; dünya ekranında canlı 2D minimap + istatistikler. Mobil 127/127 test, sözleşme 44/44; benchmark 100/500/1000 obje: 2/57/243 ms. Asset endpoint + 3D görselleştirme Faz 08'e (açıkça işlendi — PHASE-07.md §6). Rapor: `docs/phase-reports/PHASE-07.md`.
 - Sıradaki faz: **Faz 08 — Avatar Movement** (WS komut hattı avatar.move/look + hareket tahmin/interpolasyon; IWorldRenderer portu arkasında 3D doğrulama). NOT: Faz 06 nihai renderer kararı cihaz ölçümüyle kapanacak (PHASE-06.md §5 runbook); asset endpoint Faz 08'in ilk maddesi (PHASE-07.md §6 tasarım).
 
+
+## Ekran Görüntüleri
+
+> **Not:** Bunlar uygulamanın gerçek ekranlarının (gerçek tema, metin ve bileşen düzeniyle) hazırlanmış **taslak HTML önizlemeleridir** — cihaz/emülatör ekran görüntüsü DEĞİLDİR (sandbox'ta cihaz yok). Her görüntüde "TASLAK ÖNİZLEME" etiketi bulunur. Faz 08'de 3D sahne, cihaz çalışmalarıyla gerçek ekran görüntüleri gelir.
+
+| Splash | Giriş | Lobi |
+|---|---|---|
+| ![Splash](screenshots/01-splash.png) | ![Giriş](screenshots/02-login.png) | ![Lobi](screenshots/03-lobi.png) |
+
+| Dünya (canlı region + minimap) | Profil | Arkadaşlar |
+|---|---|---|
+| ![Dünya](screenshots/04-dunya.png) | ![Profil](screenshots/05-profil.png) | ![Arkadaşlar](screenshots/06-arkadaslar.png) |
 ## Depo yapısı
 
 ```
