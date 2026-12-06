@@ -223,4 +223,100 @@ public sealed class WorldCommandServiceTests
 
         Assert.True(result.Accepted);
     }
+
+    // ── Faz 09: arkadaşlık komutları ───────────────────────────────────────────
+
+    [Fact]
+    public async Task FriendsOffer_Gecerli_Mesajli_Ve_Mesajsiz_Accepted()
+    {
+        var fake = new FakeOpenSimSessionAdapter();
+        using var service = new WorldCommandService(fake, NullLogger<WorldCommandService>.Instance);
+
+        var agentId = "8f8c1d2e-1111-4222-8333-444455556666";
+        var withMessage = await service.ProcessAsync(SessionId, CommandJson("friends.offer",
+            $$"""{"agentId":"{{agentId}}","message":"arkadaş olalım"}"""));
+        var withoutMessage = await service.ProcessAsync(SessionId, CommandJson("friends.offer",
+            $$"""{"agentId":"{{agentId}}"}"""));
+
+        Assert.True(withMessage.Accepted);
+        Assert.True(withoutMessage.Accepted);
+        Assert.Equal(2, fake.ExecutedCommands.Count);
+        var offer = Assert.IsType<FriendsOfferCommand>(fake.ExecutedCommands[0]);
+        Assert.Equal(agentId, offer.AgentId.ToString());
+        Assert.Equal("arkadaş olalım", offer.Message);
+        Assert.Null(Assert.IsType<FriendsOfferCommand>(fake.ExecutedCommands[1]).Message);
+    }
+
+    [Fact]
+    public async Task FriendsOffer_AgentId_Eksik_Veya_UzunMesaj_Reddedilir()
+    {
+        var fake = new FakeOpenSimSessionAdapter();
+        using var service = new WorldCommandService(fake, NullLogger<WorldCommandService>.Instance);
+
+        var noAgent = await service.ProcessAsync(SessionId, CommandJson("friends.offer", """{"message":"x"}"""));
+        var badAgent = await service.ProcessAsync(SessionId, CommandJson("friends.offer", """{"agentId":"not-uuid"}"""));
+        var longMessage = await service.ProcessAsync(SessionId, CommandJson("friends.offer",
+            $$"""{"agentId":"8f8c1d2e-1111-4222-8333-444455556666","message":"{{new string('x', 256)}}"}"""));
+
+        Assert.False(noAgent.Accepted);
+        Assert.Equal("VALIDATION_FAILED", noAgent.RejectionCode);
+        Assert.False(badAgent.Accepted);
+        Assert.False(longMessage.Accepted);
+        Assert.Empty(fake.ExecutedCommands);
+    }
+
+    [Fact]
+    public async Task FriendsAcceptVeDecline_ImSessionZorunlu_Accepted()
+    {
+        var fake = new FakeOpenSimSessionAdapter();
+        using var service = new WorldCommandService(fake, NullLogger<WorldCommandService>.Instance);
+
+        var payload = """{"friendId":"8f8c1d2e-1111-4222-8333-444455556666","imSessionId":"9a9d2e3f-1111-4222-8333-555566667777"}""";
+        var accept = await service.ProcessAsync(SessionId, CommandJson("friends.accept", payload));
+        var decline = await service.ProcessAsync(SessionId, CommandJson("friends.decline", payload));
+        var missingIm = await service.ProcessAsync(SessionId, CommandJson("friends.accept", """{"friendId":"8f8c1d2e-1111-4222-8333-444455556666"}"""));
+
+        Assert.True(accept.Accepted);
+        Assert.True(decline.Accepted);
+        Assert.False(missingIm.Accepted);
+        Assert.IsType<FriendsAcceptCommand>(fake.ExecutedCommands[0]);
+        Assert.IsType<FriendsDeclineCommand>(fake.ExecutedCommands[1]);
+    }
+
+    [Fact]
+    public async Task FriendsRemove_Gecerli_Accepted_Eksik_Reddedilir()
+    {
+        var fake = new FakeOpenSimSessionAdapter();
+        using var service = new WorldCommandService(fake, NullLogger<WorldCommandService>.Instance);
+
+        var ok = await service.ProcessAsync(SessionId, CommandJson("friends.remove", """{"friendId":"8f8c1d2e-1111-4222-8333-444455556666"}"""));
+        var missing = await service.ProcessAsync(SessionId, CommandJson("friends.remove", "{}"));
+
+        Assert.True(ok.Accepted);
+        Assert.IsType<FriendsRemoveCommand>(Assert.Single(fake.ExecutedCommands));
+        Assert.False(missing.Accepted);
+    }
+
+    [Fact]
+    public async Task FriendsOffer_Rate_Limit_5_Dk_Uzeri_Reddedilir()
+    {
+        var fake = new FakeOpenSimSessionAdapter();
+        using var service = new WorldCommandService(fake, NullLogger<WorldCommandService>.Instance);
+
+        string lastCode = string.Empty;
+        for (var i = 0; i < 6; i++)
+        {
+            var result = await service.ProcessAsync(SessionId, CommandJson("friends.offer",
+                """{"agentId":"8f8c1d2e-1111-4222-8333-444455556666"}"""));
+            lastCode = result.RejectionCode ?? string.Empty;
+            if (i < 5)
+            {
+                Assert.True(result.Accepted);
+            }
+        }
+
+        // 6. istek: 5/dk sınırı doldu
+        Assert.Equal("RATE_LIMITED", lastCode);
+        Assert.Equal(5, fake.ExecutedCommands.Count);
+    }
 }

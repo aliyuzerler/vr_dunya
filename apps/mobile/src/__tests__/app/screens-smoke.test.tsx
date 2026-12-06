@@ -125,7 +125,9 @@ describe('Ekran smoke testleri', () => {
     const { getByText, getByTestId } = await renderWithProviders(<FriendsScreen />);
     expect(getByText(strings.friends.title)).toBeTruthy();
     expect(getByTestId('friends-empty')).toBeTruthy();
-    expect(getByText(strings.friends.comingSoon)).toBeTruthy();
+    expect(getByText(strings.friends.empty)).toBeTruthy();
+    // Faz 09: boş durumda teklif formu da hazır (sahte liste üretilmez).
+    expect(getByTestId('friends-offer-form')).toBeTruthy();
   });
 
   it('Ayarlar: yapılandırma ve hesap bölümleri görünür; çıkış devre dışı kalır', async () => {

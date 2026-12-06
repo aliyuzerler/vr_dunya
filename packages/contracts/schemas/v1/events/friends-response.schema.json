@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/opensim-client/opensim-client/main/packages/contracts/schemas/v1/events/friends-response.schema.json",
+  "title": "OpenSimClient v1 friends.response olayı",
+  "description": "Gönderdiğimiz teklife verilen yanıt (GERÇEK: Friends.FriendshipResponse).",
+  "allOf": [
+    {
+      "$ref": "../event-envelope.schema.json"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "friends.response"
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "friendId",
+        "name",
+        "accepted"
+      ],
+      "properties": {
+        "friendId": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "description": "Arkadaş avatar UUID."
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 255,
+          "description": "Görünen ad; bilinmiyorsa null."
+        },
+        "accepted": {
+          "type": "boolean",
+          "description": "Karşı taraf kabul ettiyse true."
+        }
+      }
+    }
+  }
+}

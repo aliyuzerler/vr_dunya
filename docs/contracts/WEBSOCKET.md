@@ -68,11 +68,11 @@ Komut zarfı: `packages/contracts/schemas/v1/commands/command-envelope.schema.js
 }
 ```
 
-**Allowlist (Faz 04)**: `avatar.move` (bayraklar: forward/backward/left/right/up/down/run/fly — basılı tutma semantiği), `avatar.look` (yaw/pitch: -1..1), `chat.send` (message ≤1024, chatType: Normal/Whisper/Shout), `heartbeat` (boş payload; yalnız etkinlik damgası tazeler). Diğer komut türleri (teleport.request, inventory.request…) sonraki fazlarda.
+**Allowlist (Faz 04 + Faz 09)**: `avatar.move` (bayraklar: forward/backward/left/right/up/down/run/fly — basılı tutma semantiği), `avatar.look` (yaw/pitch: -1..1), `chat.send` (message ≤1024, chatType: Normal/Whisper/Shout), `heartbeat` (boş payload; yalnız etkinlik damgası tazeler), `friends.offer` (agentId UUID, message opsiyonel ≤255 — GERÇEK: Friends.OfferFriendship), `friends.accept` / `friends.decline` (friendId + imSessionId — friends.offer olayından geri gönderilir; GERÇEK: Accept/DeclineFriendship), `friends.remove` (friendId — GERÇEK: TerminateFriendship). Diğer komut türleri (teleport.request, inventory.request…) sonraki fazlarda.
 
 **İşlem hattı**: JSON çözümleme → allowlist → şema sürümü → **session ownership** (zarftaki sessionId bağlantının oturumuyla eşleşmeli) → tür bazlı payload doğrulama → tür bazlı rate limit → adapter'da yürütme. Kabul edilen komut için ack olayı YOKTUR (sonucu olay akışı taşır); reddedilen her komut sözleşmeli `command.rejected` olayıyla döner.
 
-**Rate limit (oturum+tür başına)**: avatar.move/look 30/sn, chat.send 20/dk, heartbeat 5/sn.
+**Rate limit (oturum+tür başına)**: avatar.move/look 30/sn, chat.send 20/dk, heartbeat 5/sn, friends.offer 5/dk, friends.accept/decline 10/dk, friends.remove 5/dk.
 
 ### Red kodları (command.rejected)
 
@@ -92,9 +92,9 @@ Bilinmeyen içerik çökertmez (AGENTS.md §5); her zaman sözleşmeli red veya 
 ## Sunucudan istemciye olay akışı (Faz 04)
 
 Normalleştirilmiş olaylar (LLUDP paket biçimi İSTEMCİYE SIZMAZ — docs/01 kuralı):
-`session.state` (Faz 02), `world.region.joined`, `chat.message`, `world.avatar.upsert/transform/remove`, `world.object.upsert/remove`, `system.warning|error|info`, `command.rejected`. Şemaları: `schemas/v1/events/`.
+`session.state` (Faz 02), `world.region.joined`, `chat.message`, `world.avatar.upsert/transform/remove`, `world.object.upsert/remove`, `friends.snapshot/online/offline/offer/response/removed` (Faz 09), `system.warning|error|info`, `command.rejected`. Şemaları: `schemas/v1/events/`.
 
-**Uygulama durumu (sahte olay üretimi yoktur)**: GERÇEK kaynaklar — SimConnected→region.joined; ChatFromSimulator→chat.message; AvatarUpdate→avatar.upsert/transform; TerseObjectUpdate→avatar.transform (hareket seli); ObjectUpdate→object.upsert; KillObjects→remove (yalnız izlenen localId; UUID uydurulmaz); Disconnected→system.warning(GRID_DISCONNECTED). Şema-ONLY (henüz üretilmez): `teleport.state` (Faz 12), `inventory.changed` (Faz 10). Nesne HAREKET akışı (prim terse) Faz 07'ye.
+**Uygulama durumu (sahte olay üretimi yoktur)**: GERÇEK kaynaklar — SimConnected→region.joined; ChatFromSimulator→chat.message; AvatarUpdate→avatar.upsert/transform; TerseObjectUpdate→avatar.transform (hareket seli); ObjectUpdate→object.upsert; KillObjects→remove (yalnız izlenen localId; UUID uydurulmaz); Disconnected→system.warning(GRID_DISCONNECTED); friendsListReady→friends.snapshot (tam görüntü); FriendOnline/FriendOffline→friends.online/offline; FriendshipOffered→friends.offer (imSessionId kabul/red komutlarında geri gönderilir); FriendshipResponse→friends.response; FriendshipTerminated→friends.removed. Şema-ONLY (henüz üretilmez): `teleport.state` (Faz 12), `inventory.changed` (Faz 10). Nesne HAREKET akışı (prim terse) Faz 07'ye.
 
 **Backpressure ve coalescing**: olay kanalı 256 kapasiteli bounded (DropOldest — en eski düşer, en yeni durum korunur); gönderim döngüsü partiyi (≤32) latest-state stratejisiyle katlar: aynı avatar/object için yalnız en yeni olay kalır, sıra korunur. Remove, aynı partide transform'lardan sonra gelirse kazanır.
 

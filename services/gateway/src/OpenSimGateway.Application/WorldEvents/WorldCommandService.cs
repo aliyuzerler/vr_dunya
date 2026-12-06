@@ -28,13 +28,18 @@ public sealed class WorldCommandService(
     /// <summary>Allowlist + tür bazlı rate limit kuralları (docs/contracts/WEBSOCKET.md).</summary>
     public sealed record RateLimitRule(string Type, int Limit, TimeSpan Window);
 
-    /// <summary>Faz 04 varsayılanları: hareket/bakış 30/s; sohbet 20/dk; heartbeat 5/s.</summary>
+    /// <summary>Faz 04 varsayılanları: hareket/bakış 30/s; sohbet 20/dk; heartbeat 5/s.
+    /// Faz 09 arkadaşlık: teklif 5/dk (kötüye kullanım katı), kabul/red 10/dk, çıkarma 5/dk.</summary>
     public static IReadOnlyList<RateLimitRule> DefaultRules { get; } =
     [
         new("avatar.move", 30, TimeSpan.FromSeconds(1)),
         new("avatar.look", 30, TimeSpan.FromSeconds(1)),
         new("chat.send", 20, TimeSpan.FromMinutes(1)),
         new("heartbeat", 5, TimeSpan.FromSeconds(1)),
+        new("friends.offer", 5, TimeSpan.FromMinutes(1)),
+        new("friends.accept", 10, TimeSpan.FromMinutes(1)),
+        new("friends.decline", 10, TimeSpan.FromMinutes(1)),
+        new("friends.remove", 5, TimeSpan.FromMinutes(1)),
     ];
 
     private const int MaxMessageLength = 1024; // OpenSim yerel sohbet sınırı (1023 bayt)
@@ -118,6 +123,10 @@ public sealed class WorldCommandService(
                 "avatar.look" => ParseLook(payloadElement, connectionSessionId, commandId),
                 "chat.send" => ParseChat(payloadElement, connectionSessionId, commandId),
                 "heartbeat" => new HeartbeatCommand { SessionId = connectionSessionId, CommandId = commandId },
+                "friends.offer" => ParseFriendsOffer(payloadElement, connectionSessionId, commandId),
+                "friends.accept" => ParseFriendsRespond(payloadElement, connectionSessionId, commandId, FriendsRespondKind.Accept),
+                "friends.decline" => ParseFriendsRespond(payloadElement, connectionSessionId, commandId, FriendsRespondKind.Decline),
+                "friends.remove" => ParseFriendsRemove(payloadElement, connectionSessionId, commandId),
                 _ => null, // allowlist tutarsızlığı: güvenli taraf reddi
             };
             if (command is null)
@@ -241,6 +250,67 @@ public sealed class WorldCommandService(
         }
 
         return new ChatSendCommand { SessionId = sessionId, CommandId = commandId, Message = message, ChatType = chatType };
+    }
+
+    // ── Faz 09: arkadaşlık komut ayrıştırıcıları ───────────────────────────────
+
+    private enum FriendsRespondKind { Accept, Decline }
+
+    private const int MaxFriendMessageLength = 255;
+
+    private static FriendsOfferCommand? ParseFriendsOffer(JsonElement payload, Guid sessionId, Guid commandId)
+    {
+        if (payload.ValueKind != JsonValueKind.Object
+            || !payload.TryGetProperty("agentId", out var agentElement)
+            || !Guid.TryParse(agentElement.GetString(), out var agentId))
+        {
+            return null;
+        }
+
+        string? message = null;
+        if (payload.TryGetProperty("message", out var messageElement))
+        {
+            if (messageElement.ValueKind != JsonValueKind.String)
+            {
+                return null;
+            }
+
+            message = messageElement.GetString()!;
+            if (message.Length is < 1 or > MaxFriendMessageLength)
+            {
+                return null;
+            }
+        }
+
+        return new FriendsOfferCommand { SessionId = sessionId, CommandId = commandId, AgentId = agentId, Message = message };
+    }
+
+    private static WorldCommand? ParseFriendsRespond(JsonElement payload, Guid sessionId, Guid commandId, FriendsRespondKind kind)
+    {
+        if (payload.ValueKind != JsonValueKind.Object
+            || !payload.TryGetProperty("friendId", out var friendElement)
+            || !Guid.TryParse(friendElement.GetString(), out var friendId)
+            || !payload.TryGetProperty("imSessionId", out var imElement)
+            || !Guid.TryParse(imElement.GetString(), out var imSessionId))
+        {
+            return null;
+        }
+
+        return kind == FriendsRespondKind.Accept
+            ? new FriendsAcceptCommand { SessionId = sessionId, CommandId = commandId, FriendId = friendId, ImSessionId = imSessionId }
+            : new FriendsDeclineCommand { SessionId = sessionId, CommandId = commandId, FriendId = friendId, ImSessionId = imSessionId };
+    }
+
+    private static FriendsRemoveCommand? ParseFriendsRemove(JsonElement payload, Guid sessionId, Guid commandId)
+    {
+        if (payload.ValueKind != JsonValueKind.Object
+            || !payload.TryGetProperty("friendId", out var friendElement)
+            || !Guid.TryParse(friendElement.GetString(), out var friendId))
+        {
+            return null;
+        }
+
+        return new FriendsRemoveCommand { SessionId = sessionId, CommandId = commandId, FriendId = friendId };
     }
 
     private bool Allow(WorldCommand command)

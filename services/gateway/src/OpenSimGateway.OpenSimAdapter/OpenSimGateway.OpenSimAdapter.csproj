@@ -10,6 +10,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Test gözlemi (Faz 09): event bridge internal tipi testlere açılır
+         (FriendsBridgeTests sentetik arg testleri — AGENTS.md §9 etiket kuralı). -->
+    <InternalsVisibleTo Include="OpenSimGateway.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\OpenSimGateway.Application\OpenSimGateway.Application.csproj" />
     <ProjectReference Include="..\OpenSimGateway.Domain\OpenSimGateway.Domain.csproj" />
   </ItemGroup>

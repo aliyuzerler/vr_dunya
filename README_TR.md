@@ -13,7 +13,8 @@ OpenSimulator tabanlı sosyal sanal dünya istemcisi: React Native mobil uygulam
 - Faz 02: gateway omurgası (5 katman, JWT, `gateway.sessions` migration, WS iskeleti, rate limit, health) — `docs/phase-reports/PHASE-02.md`.
 - **Faz 07 tamamlandı (2026-12-06, PASS)** — dünya sahnesi ve nesne gösterimi (renderer'sız görünürlük): gateway'e prim şekil zenginleştirmesi (`PrimShapeMapper`: profile/path → Box/Sphere/Cylinder/Sculpt; Faz 06 spike kombinasyonlarıyla birebir) + sözleşmeye opsiyonel `shape` alanı; istemcide renderer-bağımsız WorldEntity (localId/regionHandle/pcode/shape/timestamp), koordinat adapter'ı (OS→Y-up right-handed; **konjugasyonla** dönüş taşıma — vektör-düzeyi fiziksel testlerle), dünya store'u (duplicate/out-of-order/eviction korumaları + sayaçlar), cull/LOD/coalesce/evict politikaları, fallback geometri + debug label; dünya ekranında canlı 2D minimap + istatistikler. Mobil 127/127 test, sözleşme 44/44; benchmark 100/500/1000 obje: 2/57/243 ms. Asset endpoint + 3D görselleştirme Faz 08'e (açıkça işlendi — PHASE-07.md §6). Rapor: `docs/phase-reports/PHASE-07.md`.
 - **Faz 08 tamamlandı (2026-12-06, PASS)** — avatar ve hareket + asset hattı: istemciye basılı-tutma hareket HUD'ı (avatar.move/avatar.look, gateway 30/sn limitinin altında 10 komut/sn tavan + aktif bayrak yeniden gönderimi), authoritative transform'ları yumuşatan interpolasyon katmanı (120 ms görsel gecikme + ≤250 ms sınırlı dead-reckoning; **authoritative store ASLA yazılmaz**), `session.state`'e `agentId` alanı (istemci kendi avatarını minimap'ta cyan işaretle gösteriyor), Faz 07'den devreden gateway asset endpoint'i (HMAC imzalı ≤60 sn URL + ownership, ≤2 MB, `model/gltf-binary` MIME allowlist, TTL'li disk cache, 30/dk rate limit) ve gerçek prim→GLB hattının adapter'a taşınması (MeshFoundry → GltfExporter). Mobil 155/155 test, sözleşme 45/45, gateway 89/89 (Release build temiz). 3D renderer kararı cihaz ölçümü bekliyor (açık maddeler: PHASE-08.md §6). Rapor: `docs/phase-reports/PHASE-08.md`.
-- Sıradaki faz: **Faz 09 — Chat ve arkadaşlar** (chat.send/chat.message hattı canlı ve testli; arkadaşlık akışları + chat ekranı). NOT: Faz 06 nihai renderer kararı cihaz ölçümüyle kapanacak (PHASE-06.md §5 runbook); asset canlı-grid doğrulaması env-gated Faz 09'da.
+- **Faz 09 tamamlandı (2026-12-06, PASS)** — chat ve arkadaşlar: sohbet ekranı uçtan uca (chat.message → chat-store dedup/üst sınır korumalı liste; chat.send Normal/Fısıltı/Bağırma gönderimi, yalnız Active oturumda — sahte başarı yok) ve arkadaşlık akışları GERÇEK LibreMetaverse Friends yöneticisiyle: friends.snapshot/online/offline olaylarıyla canlı liste + çevrim rozeti, gelen teklif friends.offer olayıyla gelip friends.accept/friends.decline komutlarıyla yanıtlanıyor, friends.remove ile arkadaşlık bitirme; gateway'e 4 komut (allowlist + rate limit: offer 5/dk, accept/decline 10/dk, remove 5/dk) + 6 olay şeması. Mobil 184/184 test, sözleşme 65/65, gateway 101/101 (Release build temiz). Gerçek grid'de iki hesaplı arkadaşlık senaryosu env-gated açık (PHASE-09.md §6). Rapor: `docs/phase-reports/PHASE-09.md`.
+- Sıradaki faz: **Faz 10 — Inventory / appearance** (inventory.changed şeması Faz 04'ten hazır; asset endpoint doku/GLB dağıtım altyapısını sağlar). NOT: Faz 06 nihai renderer kararı cihaz ölçümüyle kapanacak (PHASE-06.md §5 runbook).
 
 
 ## Ekran Görüntüleri
@@ -24,9 +25,13 @@ OpenSimulator tabanlı sosyal sanal dünya istemcisi: React Native mobil uygulam
 |---|---|---|
 | ![Splash](screenshots/01-splash.png) | ![Giriş](screenshots/02-login.png) | ![Lobi](screenshots/03-lobi.png) |
 
-| Dünya (Faz 07: minimap + istatistik) | **Dünya (Faz 08: hareket HUD + self avatar)** | Profil | Arkadaşlar |
-|---|---|---|---|
-| ![Dünya](screenshots/04-dunya.png) | ![Dünya Hareket](screenshots/08-dunya-hareket.png) | ![Profil](screenshots/05-profil.png) | ![Arkadaşlar](screenshots/06-arkadaslar.png) |
+| Dünya (Faz 07: minimap + istatistik) | **Dünya (Faz 08: hareket HUD + self avatar)** | **Sohbet (Faz 09)** |
+|---|---|---|
+| ![Dünya](screenshots/04-dunya.png) | ![Dünya Hareket](screenshots/08-dunya-hareket.png) | ![Sohbet](screenshots/09-sohbet.png) |
+
+| **Arkadaşlar (Faz 09: canlı liste + teklifler)** | Profil |
+|---|---|
+| ![Arkadaşlar](screenshots/06-arkadaslar.png) | ![Profil](screenshots/05-profil.png) |
 ## Depo yapısı
 
 ```

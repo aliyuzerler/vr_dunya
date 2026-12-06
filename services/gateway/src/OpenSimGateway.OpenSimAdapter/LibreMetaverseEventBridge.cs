@@ -51,6 +51,14 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
         _client.Objects.TerseObjectUpdate += OnTerseObjectUpdate;
         _client.Objects.KillObjects += OnKillObjects;
         _client.Network.Disconnected += OnDisconnected;
+
+        // Arkadaşlık olayları (Faz 09 — GERÇEK: Friends yöneticisi).
+        _client.Friends.friendsListReady += OnFriendsListReady;
+        _client.Friends.FriendOnline += OnFriendOnline;
+        _client.Friends.FriendOffline += OnFriendOffline;
+        _client.Friends.FriendshipOffered += OnFriendshipOffered;
+        _client.Friends.FriendshipResponse += OnFriendshipResponse;
+        _client.Friends.FriendshipTerminated += OnFriendshipTerminated;
     }
 
     /// <summary>Abonelikleri kaldırır; izleme tablosu temizlenir.</summary>
@@ -68,6 +76,13 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
         _client.Objects.TerseObjectUpdate -= OnTerseObjectUpdate;
         _client.Objects.KillObjects -= OnKillObjects;
         _client.Network.Disconnected -= OnDisconnected;
+
+        _client.Friends.friendsListReady -= OnFriendsListReady;
+        _client.Friends.FriendOnline -= OnFriendOnline;
+        _client.Friends.FriendOffline -= OnFriendOffline;
+        _client.Friends.FriendshipOffered -= OnFriendshipOffered;
+        _client.Friends.FriendshipResponse -= OnFriendshipResponse;
+        _client.Friends.FriendshipTerminated -= OnFriendshipTerminated;
         _tracked.Clear();
     }
 
@@ -112,6 +127,110 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
             _logger.LogDebug(ex, "chat.message olayı üretilirken hata: SessionId: {SessionId}", _sessionId);
         }
     }
+
+    // ── Arkadaşlık olay işleyicileri (Faz 09) ─────────────────────────────────
+
+    /// <summary>friendsListReady: FriendList tam görüntüsü → friends.snapshot (tek olay; isim null olabilir).</summary>
+    private void OnFriendsListReady(object? sender, FriendsReadyEventArgs e)
+    {
+        try
+        {
+            var entries = new List<WorldEvent.FriendSnapshotEntry>();
+            // FriendList: Dictionary<UUID, FriendInfo> (anahtar friend UUID; değer güncel bilgi).
+            foreach (var friend in _client.Friends.FriendList.Values)
+            {
+                entries.Add(new WorldEvent.FriendSnapshotEntry(
+                    friend.UUID.ToString(),
+                    ToNullableName(friend.Name),
+                    friend.IsOnline));
+            }
+
+            Publish(WorldEvent.FriendsSnapshot(_sessionId, entries));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "friends.snapshot olayı üretilirken hata: SessionId: {SessionId}", _sessionId);
+        }
+    }
+
+    private void OnFriendOnline(object? sender, FriendInfoEventArgs e) => PublishFriendPresence("friends.online", e);
+
+    private void OnFriendOffline(object? sender, FriendInfoEventArgs e) => PublishFriendPresence("friends.offline", e);
+
+    private void PublishFriendPresence(string eventType, FriendInfoEventArgs e)
+    {
+        try
+        {
+            var friend = e.Friend;
+            if (friend is null || friend.UUID == UUID.Zero)
+            {
+                return; // eksik veri: olay üretilmez (sahte kimlik uydurulmaz)
+            }
+
+            Publish(WorldEvent.FriendPresence(_sessionId, eventType, friend.UUID.ToString(), ToNullableName(friend.Name)));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "{EventType} olayı üretilirken hata: SessionId: {SessionId}", eventType, _sessionId);
+        }
+    }
+
+    private void OnFriendshipOffered(object? sender, FriendshipOfferedEventArgs e)
+    {
+        try
+        {
+            if (e.AgentID == UUID.Zero || e.SessionID == UUID.Zero)
+            {
+                return;
+            }
+
+            // Teklif mesajı bu olay argümanlarında taşınmaz (IM yolu); null gönderilir.
+            Publish(WorldEvent.FriendOffer(
+                _sessionId, e.AgentID.ToString(), ToNullableName(e.AgentName), e.SessionID.ToString(), null));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "friends.offer olayı üretilirken hata: SessionId: {SessionId}", _sessionId);
+        }
+    }
+
+    private void OnFriendshipResponse(object? sender, FriendshipResponseEventArgs e)
+    {
+        try
+        {
+            if (e.AgentID == UUID.Zero)
+            {
+                return;
+            }
+
+            Publish(WorldEvent.FriendResponse(_sessionId, e.AgentID.ToString(), ToNullableName(e.AgentName), e.Accepted));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "friends.response olayı üretilirken hata: SessionId: {SessionId}", _sessionId);
+        }
+    }
+
+    private void OnFriendshipTerminated(object? sender, FriendshipTerminatedEventArgs e)
+    {
+        try
+        {
+            if (e.AgentID == UUID.Zero)
+            {
+                return;
+            }
+
+            Publish(WorldEvent.FriendRemoved(_sessionId, e.AgentID.ToString(), ToNullableName(e.AgentName)));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "friends.removed olayı üretilirken hata: SessionId: {SessionId}", _sessionId);
+        }
+    }
+
+    /// <summary>Boş/boşluklu ad → null (şema: name string|null; sahte ad uydurulmaz).</summary>
+    private static string? ToNullableName(string? name) =>
+        string.IsNullOrWhiteSpace(name) ? null : name;
 
     private void OnAvatarUpdate(object? sender, AvatarUpdateEventArgs e)
     {

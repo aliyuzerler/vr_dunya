@@ -92,6 +92,33 @@ public sealed record WorldEvent
             position = new { x, y, z },
         });
 
+    // ── Arkadaşlık olayları (Faz 09 — GERÇEK: LibreMetaverse Friends olayları; şemalar: friends-*.schema.json) ──
+
+    public sealed record FriendSnapshotEntry(string FriendId, string? Name, bool Online);
+
+    /// <summary>friends.snapshot — arkadaş listesi tamamlandı (friendsListReady); tam görüntü.</summary>
+    public static WorldEvent FriendsSnapshot(Guid sessionId, IReadOnlyList<FriendSnapshotEntry> friends) =>
+        Create("friends.snapshot", sessionId, new
+        {
+            friends = friends.Select(f => new { friendId = f.FriendId, name = f.Name, online = f.Online }).ToList(),
+        });
+
+    /// <summary>friends.online / friends.offline — arkadaş çevrim durumu (FriendOnline/FriendOffline).</summary>
+    public static WorldEvent FriendPresence(Guid sessionId, string eventType, string friendId, string? name) =>
+        Create(eventType, sessionId, new { friendId, name });
+
+    /// <summary>friends.offer — gelen arkadaşlık teklifi (FriendshipOffered).</summary>
+    public static WorldEvent FriendOffer(Guid sessionId, string friendId, string? name, string imSessionId, string? message) =>
+        Create("friends.offer", sessionId, new { friendId, name, imSessionId, message });
+
+    /// <summary>friends.response — teklifimize verilen yanıt (FriendshipResponse).</summary>
+    public static WorldEvent FriendResponse(Guid sessionId, string friendId, string? name, bool accepted) =>
+        Create("friends.response", sessionId, new { friendId, name, accepted });
+
+    /// <summary>friends.removed — arkadaşlık sonlandırıldı (FriendshipTerminated).</summary>
+    public static WorldEvent FriendRemoved(Guid sessionId, string friendId, string? name) =>
+        Create("friends.removed", sessionId, new { friendId, name });
+
     public static WorldEvent AvatarUpsert(
         Guid sessionId,
         string avatarId,

@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/opensim-client/opensim-client/main/packages/contracts/schemas/v1/events/friends-snapshot.schema.json",
+  "title": "OpenSimClient v1 friends.snapshot olayı",
+  "description": "Arkadaş listesi tamamlandığında (LibreMetaverse friendsListReady) gateway'in gönderdiği tam görüntü. Liste değişkeni: GERÇEK — Friends.FriendList.",
+  "allOf": [
+    {
+      "$ref": "../event-envelope.schema.json"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "friends.snapshot"
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "friends"
+      ],
+      "properties": {
+        "friends": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "friendId",
+              "name",
+              "online"
+            ],
+            "properties": {
+              "friendId": {
+                "type": "string",
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+                "description": "Arkadaş avatar UUID."
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 255,
+                "description": "Görünen ad; grid henüz çözmediyse null (FriendNames sonrası dolar)."
+              },
+              "online": {
+                "type": "boolean",
+                "description": "Arkadaşın grid çevrimiçi durumu."
+              }
+            }
+          },
+          "maxItems": 500
+        }
+      }
+    }
+  }
+}

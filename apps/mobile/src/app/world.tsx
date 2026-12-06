@@ -133,6 +133,9 @@ export default function WorldScreen() {
       </ThemedView>
 
       <View style={styles.actions}>
+        <Link href="/chat" testID="world-open-chat">
+          <ThemedText type="linkPrimary">{strings.chat.title}</ThemedText>
+        </Link>
         <ThemedText
           type="linkPrimary"
           onPress={() => {

@@ -74,8 +74,68 @@ export interface RegionJoinedPayload {
   readonly sizeZ?: number;
 }
 
-/** chat.message — yerel sohbet (GERÇEK: ChatFromSimulator). */
-export interface ChatMessagePayload {
+// ── Arkadaşlık olay payload'ları (Faz 09; GERÇEK: LibreMetaverse Friends olayları) ──
+
+/** Tek arkadaş kaydı (friends.snapshot içinde). */
+export interface FriendEntry {
+  readonly friendId: string;
+  /** Görünen ad; grid henüz çözmediyse null (FriendNames sonrası dolar). */
+  readonly name: string | null;
+  readonly online: boolean;
+}
+
+/** friends.snapshot — arkadaş listesi tamamlandı (GERÇEK: friendsListReady). */
+export interface FriendsSnapshotPayload {
+  readonly friends: readonly FriendEntry[];
+}
+
+/** friends.online / friends.offline — arkadaş çevrim durumu değişimi. */
+export interface FriendPresencePayload {
+  readonly friendId: string;
+  readonly name: string | null;
+}
+
+/** friends.offer — gelen arkadaşlık teklifi (GERÇEK: FriendshipOffered). */
+export interface FriendOfferPayload {
+  readonly friendId: string;
+  readonly name: string | null;
+  /** IM oturum kimliği — friends.accept/friends.decline komutlarında geri gönderilir. */
+  readonly imSessionId: string;
+  readonly message: string | null;
+}
+
+/** friends.response — gönderdiğimiz teklife verilen yanıt (GERÇEK: FriendshipResponse). */
+export interface FriendResponsePayload {
+  readonly friendId: string;
+  readonly name: string | null;
+  readonly accepted: boolean;
+}
+
+/** friends.removed — arkadaşlık sonlandırıldı (GERÇEK: FriendshipTerminated). */
+export interface FriendRemovedPayload {
+  readonly friendId: string;
+  readonly name: string | null;
+}
+
+/** friends.offer — arkadaşlık teklifi gönder (GERÇEK: Friends.OfferFriendship). */
+export interface FriendsOfferPayload {
+  readonly agentId: string;
+  /** Opsiyonel teklif mesajı (≤255 karakter). */
+  readonly message?: string;
+}
+
+/** friends.accept / friends.decline — gelen teklife yanıt (GERÇEK: AcceptFriendship/DeclineFriendship). */
+export interface FriendsRespondPayload {
+  readonly friendId: string;
+  readonly imSessionId: string;
+}
+
+/** friends.remove — arkadaşlığı sonlandır (GERÇEK: Friends.TerminateFriendship). */
+export interface FriendsRemovePayload {
+  readonly friendId: string;
+}
+
+/** chat.message — yerel sohbet (GERÇEK: ChatFromSimulator). */export interface ChatMessagePayload {
   readonly from: string;
   readonly fromAgentId: string | null;
   readonly sourceType: 'Agent' | 'Object' | 'System';
@@ -173,6 +233,12 @@ export interface InventoryChangedPayload {
 export type SessionStateEvent = EventEnvelope<'session.state', SessionStatePayload>;
 export type RegionJoinedEvent = EventEnvelope<'world.region.joined', RegionJoinedPayload>;
 export type ChatMessageEvent = EventEnvelope<'chat.message', ChatMessagePayload>;
+export type FriendsSnapshotEvent = EventEnvelope<'friends.snapshot', FriendsSnapshotPayload>;
+export type FriendOnlineEvent = EventEnvelope<'friends.online', FriendPresencePayload>;
+export type FriendOfflineEvent = EventEnvelope<'friends.offline', FriendPresencePayload>;
+export type FriendOfferEvent = EventEnvelope<'friends.offer', FriendOfferPayload>;
+export type FriendResponseEvent = EventEnvelope<'friends.response', FriendResponsePayload>;
+export type FriendRemovedEvent = EventEnvelope<'friends.removed', FriendRemovedPayload>;
 export type AvatarUpsertEvent = EventEnvelope<'world.avatar.upsert', AvatarUpsertPayload>;
 export type AvatarTransformEvent = EventEnvelope<'world.avatar.transform', AvatarTransformPayload>;
 export type AvatarRemoveEvent = EventEnvelope<'world.avatar.remove', AvatarRemovePayload>;
@@ -184,7 +250,15 @@ export type CommandRejectedEvent = EventEnvelope<'command.rejected', CommandReje
 // ── Komut sözleşmesi (mobil → gateway; Faz 04) ───────────────────────────────
 
 /** Allowlist (docs/contracts/WEBSOCKET.md); diğer türler reddedilir. */
-export type WorldCommandType = 'avatar.move' | 'avatar.look' | 'chat.send' | 'heartbeat';
+export type WorldCommandType =
+  | 'avatar.move'
+  | 'avatar.look'
+  | 'chat.send'
+  | 'heartbeat'
+  | 'friends.offer'
+  | 'friends.accept'
+  | 'friends.decline'
+  | 'friends.remove';
 
 /** avatar.move — basılı tutma semantiğinde hareket bayrakları (tümü opsiyonel). */
 export interface AvatarMovePayload {
@@ -218,7 +292,10 @@ export type CommandPayload =
   | AvatarMovePayload
   | AvatarLookPayload
   | ChatSendPayload
-  | HeartbeatPayload;
+  | HeartbeatPayload
+  | FriendsOfferPayload
+  | FriendsRespondPayload
+  | FriendsRemovePayload;
 
 /** Mobil → gateway normalleştirilmiş komut zarfı. */
 export interface CommandEnvelope {

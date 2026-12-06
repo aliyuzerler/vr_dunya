@@ -25,6 +25,7 @@ export default function RootLayout() {
             <Stack.Screen name="login" options={{ headerShown: false }} />
             <Stack.Screen name="home" options={{ headerShown: false }} />
             <Stack.Screen name="world" options={{ title: strings.nav.world }} />
+            <Stack.Screen name="chat" options={{ title: strings.chat.title }} />
             <Stack.Screen name="profile" options={{ headerShown: false }} />
             <Stack.Screen name="friends" options={{ headerShown: false }} />
             <Stack.Screen name="settings" options={{ headerShown: false }} />

@@ -56,6 +56,43 @@ public sealed record HeartbeatCommand : WorldCommand
     public override string Type => "heartbeat";
 }
 
+// ── Arkadaşlık komutları (Faz 09) — yürütme: LibreMetaverse Friends yöneticisi ──
+
+/// <summary>Arkadaşlık teklifi gönder (GERÇEK: Friends.OfferFriendship; message opsiyonel).</summary>
+public sealed record FriendsOfferCommand : WorldCommand
+{
+    public required Guid AgentId { get; init; }
+    public string? Message { get; init; }
+
+    public override string Type => "friends.offer";
+}
+
+/// <summary>Gelen teklifi kabul et (GERÇEK: Friends.AcceptFriendship; imSessionId friends.offer olayından).</summary>
+public sealed record FriendsAcceptCommand : WorldCommand
+{
+    public required Guid FriendId { get; init; }
+    public required Guid ImSessionId { get; init; }
+
+    public override string Type => "friends.accept";
+}
+
+/// <summary>Gelen teklifi reddet (GERÇEK: Friends.DeclineFriendship).</summary>
+public sealed record FriendsDeclineCommand : WorldCommand
+{
+    public required Guid FriendId { get; init; }
+    public required Guid ImSessionId { get; init; }
+
+    public override string Type => "friends.decline";
+}
+
+/// <summary>Arkadaşlığı sonlandır (GERÇEK: Friends.TerminateFriendship).</summary>
+public sealed record FriendsRemoveCommand : WorldCommand
+{
+    public required Guid FriendId { get; init; }
+
+    public override string Type => "friends.remove";
+}
+
 /// <summary>Adapter'da komut yürütme sonucu.</summary>
 public enum CommandOutcome
 {

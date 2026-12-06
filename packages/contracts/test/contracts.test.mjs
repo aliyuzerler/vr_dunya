@@ -325,6 +325,110 @@ testEventSchema(
   { 'bilinmeyen tur': { kind: 'Deleted' } },
 );
 
+// ── Faz 09: arkadaşlık olayları + komutları ──────────────────────────────────
+
+const friendId = '8f8c1d2e-1111-4222-8333-444455556666';
+const imSession = '9a9d2e3f-1111-4222-8333-555566667777';
+
+testEventSchema(
+  'friends-snapshot.schema.json',
+  { friends: [{ friendId, name: 'Dost Bir', online: true }, { friendId: '8f8c1d2e-2222-4222-8333-444455556666', name: null, online: false }] },
+  {
+    'gecersiz friendId': { friends: [{ friendId: 'not-uuid', name: null, online: false }] },
+    'friends degil dizi': { friends: { friendId, name: null, online: false } },
+    'online eksik': { friends: [{ friendId, name: null }] },
+  },
+);
+
+testEventSchema(
+  'friends-online.schema.json',
+  { friendId, name: 'Dost Bir' },
+  {
+    'friendId eksik': { name: 'Dost Bir' },
+    'name sayı': { friendId, name: 42 },
+  },
+);
+
+testEventSchema(
+  'friends-offline.schema.json',
+  { friendId, name: null },
+  { 'friendId uuid degil': { friendId: 'x', name: null } },
+);
+
+testEventSchema(
+  'friends-offer.schema.json',
+  { friendId, name: 'Dost Bir', imSessionId: imSession, message: 'arkadaş olalım mı?' },
+  {
+    'imSession eksik': { friendId, name: 'Dost Bir', message: null },
+    'message sayı': { friendId, name: 'Dost Bir', imSessionId: imSession, message: 1 },
+  },
+);
+
+testEventSchema(
+  'friends-response.schema.json',
+  { friendId, name: 'Dost Bir', accepted: true },
+  {
+    'accepted eksik': { friendId, name: 'Dost Bir' },
+    'accepted string': { friendId, name: 'Dost Bir', accepted: 'evet' },
+  },
+);
+
+testEventSchema(
+  'friends-removed.schema.json',
+  { friendId, name: null },
+  { 'ek alan': { friendId, name: null, reason: 'x' } },
+);
+
+test('command-envelope: friends.offer agentId zorunlu, message opsiyonel', () => {
+  assert.equal(
+    validateCommand({ ...validCommandBase, type: 'friends.offer', payload: { agentId: friendId } }),
+    true,
+    JSON.stringify(validateCommand.errors),
+  );
+  assert.equal(
+    validateCommand({ ...validCommandBase, type: 'friends.offer', payload: { agentId: friendId, message: 'selam' } }),
+    true,
+  );
+  assert.equal(
+    validateCommand({ ...validCommandBase, type: 'friends.offer', payload: {} }),
+    false, // agentId eksik
+  );
+  assert.equal(
+    validateCommand({ ...validCommandBase, type: 'friends.offer', payload: { agentId: friendId, message: 'x'.repeat(256) } }),
+    false, // sınır üstü
+  );
+});
+
+test('command-envelope: friends.accept/decline friendId + imSessionId zorunlu', () => {
+  for (const type of ['friends.accept', 'friends.decline']) {
+    assert.equal(
+      validateCommand({ ...validCommandBase, type, payload: { friendId, imSessionId: imSession } }),
+      true,
+      type + ': ' + JSON.stringify(validateCommand.errors),
+    );
+    assert.equal(
+      validateCommand({ ...validCommandBase, type, payload: { friendId } }),
+      false, // imSessionId eksik
+    );
+    // yabancı payload alanı reddedilir
+    assert.equal(
+      validateCommand({ ...validCommandBase, type, payload: { friendId, imSessionId: imSession, message: 'x' } }),
+      false,
+    );
+  }
+});
+
+test('command-envelope: friends.remove friendId zorunlu', () => {
+  assert.equal(
+    validateCommand({ ...validCommandBase, type: 'friends.remove', payload: { friendId } }),
+    true,
+  );
+  assert.equal(
+    validateCommand({ ...validCommandBase, type: 'friends.remove', payload: {} }),
+    false,
+  );
+});
+
 // ── Komut zarfı (command-envelope) ──────────────────────────────────────────
 
 const commandSchema = loadSchema(join('commands', 'command-envelope.schema.json'));

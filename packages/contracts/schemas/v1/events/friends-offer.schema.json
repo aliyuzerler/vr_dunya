@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/opensim-client/opensim-client/main/packages/contracts/schemas/v1/events/friends-offer.schema.json",
+  "title": "OpenSimClient v1 friends.offer olayı",
+  "description": "Gelen arkadaşlık teklifi (GERÇEK: Friends.FriendshipOffered). İstemci friends.accept/friends.decline komutuyla yanıt verir.",
+  "allOf": [
+    {
+      "$ref": "../event-envelope.schema.json"
+    }
+  ],
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "friends.offer"
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "friendId",
+        "name",
+        "imSessionId",
+        "message"
+      ],
+      "properties": {
+        "friendId": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "description": "Arkadaş avatar UUID."
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 255,
+          "description": "Görünen ad; bilinmiyorsa null."
+        },
+        "imSessionId": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "description": "IM oturum kimliği — kabul/red komutlarında geri gönderilir."
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 255,
+          "description": "Teklife eşlik eden mesaj; yoksa null."
+        }
+      }
+    }
+  }
+}

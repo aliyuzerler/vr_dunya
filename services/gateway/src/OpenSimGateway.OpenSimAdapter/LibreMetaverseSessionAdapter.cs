@@ -207,6 +207,10 @@ public sealed class LibreMetaverseSessionAdapter(
                 AvatarLookCommand look => ExecuteLook(session.Client, look),
                 ChatSendCommand chat => ExecuteChat(session.Client, chat),
                 HeartbeatCommand => CommandOutcome.Accepted, // yalnız etkinlik damgası; grid'e gitmez
+                FriendsOfferCommand offer => ExecuteFriendOffer(session.Client, offer),
+                FriendsAcceptCommand accept => ExecuteFriendAccept(session.Client, accept),
+                FriendsDeclineCommand decline => ExecuteFriendDecline(session.Client, decline),
+                FriendsRemoveCommand remove => ExecuteFriendRemove(session.Client, remove),
                 _ => CommandOutcome.Unsupported,
             };
             if (outcome == CommandOutcome.Accepted)
@@ -260,6 +264,40 @@ public sealed class LibreMetaverseSessionAdapter(
     {
         var chatType = Enum.TryParse<ChatType>(command.ChatType, out var parsed) ? parsed : ChatType.Normal;
         client.Self.Chat(command.Message, 0, chatType);
+        return CommandOutcome.Accepted;
+    }
+
+    // ── Arkadaşlık komutları (Faz 09): LibreMetaverse Friends yöneticisi; UUID'ler grid'e gider, loglanmaz ──
+
+    private static CommandOutcome ExecuteFriendOffer(GridClient client, FriendsOfferCommand command)
+    {
+        if (command.Message is { Length: > 0 } message)
+        {
+            client.Friends.OfferFriendship(new UUID(command.AgentId), message);
+        }
+        else
+        {
+            client.Friends.OfferFriendship(new UUID(command.AgentId));
+        }
+
+        return CommandOutcome.Accepted;
+    }
+
+    private static CommandOutcome ExecuteFriendAccept(GridClient client, FriendsAcceptCommand command)
+    {
+        client.Friends.AcceptFriendship(new UUID(command.FriendId), new UUID(command.ImSessionId));
+        return CommandOutcome.Accepted;
+    }
+
+    private static CommandOutcome ExecuteFriendDecline(GridClient client, FriendsDeclineCommand command)
+    {
+        client.Friends.DeclineFriendship(new UUID(command.FriendId), new UUID(command.ImSessionId));
+        return CommandOutcome.Accepted;
+    }
+
+    private static CommandOutcome ExecuteFriendRemove(GridClient client, FriendsRemoveCommand command)
+    {
+        client.Friends.TerminateFriendship(new UUID(command.FriendId));
         return CommandOutcome.Accepted;
     }
 

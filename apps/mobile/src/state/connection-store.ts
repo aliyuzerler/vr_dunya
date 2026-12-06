@@ -14,6 +14,8 @@ import type {
 import { create } from 'zustand';
 
 import type { WorldConnectionStatus } from '@/services/ws/world-socket';
+import { useChatStore } from '@/state/chat-store';
+import { useFriendsStore } from '@/state/friends-store';
 import { useWorldStore } from '@/state/world-store';
 import { avatarInterpolationBuffer } from '@/world/avatar-interpolation';
 
@@ -62,6 +64,9 @@ export function createConnectionStore() {
       // Dünya olayları (region/object/avatar) world-store'a dağıtılır
       // (prompts/07 Görev 5: gateway event'lerinden sahne durumu).
       useWorldStore.getState().applyEvent(event);
+      // Sohbet + arkadaşlık olayları kendi store'larına dağıtılır (Faz 09).
+      useChatStore.getState().applyEvent(event);
+      useFriendsStore.getState().applyEvent(event);
       switch (event.type) {
         case 'session.state': {
           const payload = event.payload as SessionStatePayload;
@@ -103,6 +108,8 @@ export function createConnectionStore() {
         lastNotice: null,
       });
       useWorldStore.getState().reset();
+      useChatStore.getState().reset();
+      useFriendsStore.getState().reset();
       avatarInterpolationBuffer.reset();
     },
   }));
