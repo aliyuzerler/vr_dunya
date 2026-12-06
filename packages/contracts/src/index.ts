@@ -57,6 +57,11 @@ export interface Quaternion {
 export interface SessionStatePayload {
   readonly status: 'AwaitingGrid' | 'ConnectingGrid' | 'Active' | 'Closed' | 'Failed';
   readonly reconnectState: 'None' | 'Pending' | 'Reconnecting' | 'Aborted';
+  /**
+   * OpenSim agent UUID'si (Faz 08). Oturum grid'e bağlandığında dolu (Active),
+   * diğer durumlarda null. İstemci kendi avatarını sahnede eşleştirmek için kullanır.
+   */
+  readonly agentId?: string | null;
 }
 
 /** world.region.joined — avatar bir region'a girdi (GERÇEK: SimConnected). */
@@ -208,6 +213,13 @@ export interface ChatSendPayload {
 /** heartbeat — etkinlik damgasını tazeler (yanıt/ack beklenmez). */
 export interface HeartbeatPayload {}
 
+/** Tüm allowlist komut payload'larının birleşimi (gönderim tarafı tiplemesi). */
+export type CommandPayload =
+  | AvatarMovePayload
+  | AvatarLookPayload
+  | ChatSendPayload
+  | HeartbeatPayload;
+
 /** Mobil → gateway normalleştirilmiş komut zarfı. */
 export interface CommandEnvelope {
   /** İstemci üretimli UUID; command.rejected buna referans verir. */
@@ -218,7 +230,7 @@ export interface CommandEnvelope {
   readonly sessionId: string;
   /** İstemci saati ISO 8601 (sunucu doğrulamaz). */
   readonly sentAt: string;
-  readonly payload: AvatarMovePayload | AvatarLookPayload | ChatSendPayload | HeartbeatPayload;
+  readonly payload: CommandPayload;
 }
 
 /**

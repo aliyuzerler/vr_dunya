@@ -2,8 +2,11 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using LibreMetaverse;
+using LibreMetaverse.ImportExport;
+using LibreMetaverse.Rendering;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using OpenSimGateway.Application.Assets;
 using OpenSimGateway.Application.Ports;
 using OpenSimGateway.Application.WorldEvents;
 
@@ -35,7 +38,7 @@ internal sealed record ActiveGridSession(GridClient Client, LibreMetaverseEventB
 public sealed class LibreMetaverseSessionAdapter(
     IOptions<OpenSimAdapterOptions> options,
     IOpenSimCredentialStore credentialStore,
-    ILogger<LibreMetaverseSessionAdapter> logger) : IOpenSimSessionAdapter
+    ILogger<LibreMetaverseSessionAdapter> logger) : IOpenSimSessionAdapter, IAssetContentSource
 {
     private readonly OpenSimAdapterOptions _options = options.Value;
 
@@ -262,4 +265,89 @@ public sealed class LibreMetaverseSessionAdapter(
 
     /// <summary>Test gözlemi (InternalsVisibleTo): canlı grid oturum sayısı.</summary>
     internal int ActiveSessionCount => _sessions.Count;
+
+    /// <summary>
+    /// Asset hattı (Faz 08 — IAssetContentSource): canlı oturumun region'ında
+    /// assetId (prim UUID) ile prim arar; bulunan parametrik primi LibreMetaverse
+    /// MeshFoundry → GltfExporter hattıyla GLB'ye çevirir (Faz 00/06 spike'ında
+    /// kanıtlanan üretim hattının adapter'a taşınması).
+    ///
+    /// Sınırlar: sculpt/mesh içeriği (Faz 09+ dizgi işi) ve avatar/terrain
+    /// desteklenmez → Unsupported; prim bulunamazsa NotFound (sahte GLB üretilmez).
+    /// Üretilen GLB bellekte tutulur; boyut üst sınırı endpoint'te çift kontrol edilir.
+    /// </summary>
+    public async Task<AssetFetchResult> GetGlbAsync(Guid sessionId, Guid assetId, CancellationToken cancellationToken = default)
+    {
+        if (!_sessions.TryGetValue(sessionId, out var active))
+        {
+            logger.LogInformation(
+                "Asset talebi: canlı oturum yok: SessionId: {SessionId}", sessionId);
+            return AssetFetchResult.NotFound();
+        }
+
+        var client = active.Client;
+        var currentSim = client.Network.CurrentSim;
+        if (currentSim is null)
+        {
+            return AssetFetchResult.NotFound();
+        }
+
+        // Region'daki primlerden UUID eşleşmesi (ObjectsPrimitives localId anahtarlı;
+        // asset sözleşmesi UUID'dir — tarama gerekli, bölge prim sayısı sınırlı).
+        Primitive? prim = null;
+        var targetId = new UUID(assetId);
+        foreach (var candidate in currentSim.ObjectsPrimitives.Values)
+        {
+            if (candidate.ID == targetId)
+            {
+                prim = candidate;
+                break;
+            }
+        }
+
+        if (prim is null)
+        {
+            logger.LogInformation(
+                "Asset talebi: prim bulunamadı: SessionId: {SessionId}", sessionId);
+            return AssetFetchResult.NotFound();
+        }
+
+        // Sculpt/mesh/tree içeriği bu sürümde GLB hattına girmez (Faz 09+).
+        if (prim.PrimData.PCode != PCode.Prim || prim.Sculpt is { Type: not SculptType.None })
+        {
+            return AssetFetchResult.Unsupported();
+        }
+
+        try
+        {
+            return await Task.Run(() =>
+            {
+                FacetedMesh? faceted = _meshRenderer.GenerateFacetedMesh(prim, DetailLevel.High);
+                if (faceted is null || faceted.Faces.Count == 0)
+                {
+                    return AssetFetchResult.Unsupported();
+                }
+
+                var exporter = new GltfExporter();
+                exporter.Add(faceted);
+                var glb = exporter.ToGlb();
+                return AssetFetchResult.Found(glb);
+            }, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            throw; // endpoint timeout katmanı 504 döner
+        }
+        catch (Exception ex)
+        {
+            // İçerik üretimi başarısız: kullanıcıya sahte başarı yok, desteklenmeyen olarak raporlanır.
+            logger.LogWarning(
+                "Prim→GLB üretimi başarısız: SessionId: {SessionId} | İstisna tipi: {ExceptionType}",
+                sessionId, ex.GetType().Name);
+            return AssetFetchResult.Unsupported();
+        }
+    }
+
+    /// <summary>MeshFoundry örneği (İplik güvenli kullanım: her çağrı bağımsız facet üretir).</summary>
+    private readonly MeshFoundry _meshRenderer = new();
 }

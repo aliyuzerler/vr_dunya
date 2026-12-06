@@ -1,8 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using OpenSimGateway.Application.Assets;
 using OpenSimGateway.Application.Auth;
 using OpenSimGateway.Application.Sessions;
+using OpenSimGateway.Infrastructure.Assets;
 using OpenSimGateway.Infrastructure.Auth;
 using OpenSimGateway.Infrastructure.Persistence;
 using OpenSimGateway.Infrastructure.Repositories;
@@ -11,7 +13,7 @@ namespace OpenSimGateway.Infrastructure;
 
 /// <summary>
 /// Infrastructure katmanının DI kaydı. Api bu metotla EF Core/PostgreSQL,
-/// repository'leri ve kimlik servislerini alır.
+/// repository'leri, kimlik ve asset (Faz 08) servislerini alır.
 /// </summary>
 public static class DependencyInjection
 {
@@ -30,6 +32,16 @@ public static class DependencyInjection
             .ValidateOnStart();
 
         services.AddScoped<ITokenService, JwtTokenService>();
+
+        // Asset hattı (Faz 08): HMAC imzalayıcı + disk cache. SigningKey üretimde
+        // ortam değişkeni; tanımsızsa uçlar 503 ASSET_SIGNING_UNAVAILABLE döner
+        // (sahte başarı yok). İçerik kaynağı LibreMetaverse adapter'ıdır (Program.cs).
+        services.AddOptions<AssetOptions>()
+            .BindConfiguration(AssetOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddSingleton<IAssetSigner, HmacAssetSigner>();
+        services.AddSingleton<IAssetCache, DiskAssetCache>();
 
         // Not: DevAuthOptions + ConfigDevUserStore kaydı YAPILMAZ; bu kayıt
         // Program.cs tarafından yalnız Development ortamında yapılır (prod'da

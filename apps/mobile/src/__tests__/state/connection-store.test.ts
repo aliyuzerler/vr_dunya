@@ -1,6 +1,7 @@
 import type { EventEnvelope } from '@opensim-client/contracts';
 
 import { createConnectionStore } from '@/state/connection-store';
+import { avatarInterpolationBuffer } from '@/world/avatar-interpolation';
 
 /** Sözleşme zarfı üretici (test verisi — şema alanları gerçek biçimde). */
 function envelope(type: string, sessionId: string | null, payload: unknown): EventEnvelope {
@@ -94,8 +95,87 @@ describe('createConnectionStore', () => {
     expect(store.getState().status).toBe('disconnected');
     expect(store.getState().sessionId).toBeNull();
     expect(store.getState().sessionStatus).toBeNull();
+    expect(store.getState().selfAgentId).toBeNull();
     expect(store.getState().regionName).toBeNull();
     expect(store.getState().lastEventAt).toBeNull();
     expect(store.getState().lastNotice).toBeNull();
+  });
+
+  it('session.state agentId: selfAgentId set edilir (Faz 08 self-avatar işareti)', () => {
+    const store = createConnectionStore();
+    const agentId = '33333333-3333-4333-8333-333333333333';
+    store.getState().applyEvent(
+      envelope('session.state', 'ses-1', {
+        status: 'Active',
+        reconnectState: 'None',
+        agentId,
+      }),
+    );
+    expect(store.getState().selfAgentId).toBe(agentId);
+  });
+
+  it('session.state agentId yok/null: selfAgentId null kalır', () => {
+    const store = createConnectionStore();
+    store
+      .getState()
+      .applyEvent(
+        envelope('session.state', 'ses-1', { status: 'AwaitingGrid', reconnectState: 'Pending' }),
+      );
+    expect(store.getState().selfAgentId).toBeNull();
+  });
+
+  it('avatar transform: interpolasyon tamponu beslenir (Faz 08 yumuşatma kaynağı)', async () => {
+    const store = createConnectionStore();
+    const position = { x: 1, y: 2, z: 3 };
+    const rotation = { x: 0, y: 0, z: 0, w: 1 };
+    store.getState().applyEvent(
+      envelope('world.avatar.upsert', 'ses-1', {
+        avatarId: 'a-1',
+        localId: 1,
+        name: 'Test',
+        position,
+        rotation,
+      }),
+    );
+    // İki olay farklı alım zaman damgası taşısın diye kısa bekleme
+    // (aynı ms içinde gelen transform out-of-order sayılır — doğru davranış).
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    store.getState().applyEvent(
+      envelope('world.avatar.transform', 'ses-1', {
+        avatarId: 'a-1',
+        localId: 1,
+        position: { x: 5, y: 2, z: 3 },
+        rotation,
+      }),
+    );
+
+    // Gecikme penceresi ötesi: dead-reckoning bölgesi (hız x=1→5'den).
+    const now = Date.now() + 500;
+    expect(avatarInterpolationBuffer.trackedAvatars()).toContain('a-1');
+    const sample = avatarInterpolationBuffer.sampleAt('a-1', now);
+    expect(sample).not.toBeNull();
+    expect(sample!.position.x).toBeGreaterThanOrEqual(5);
+
+    // remove → tampon temizlenir.
+    store
+      .getState()
+      .applyEvent(envelope('world.avatar.remove', 'ses-1', { avatarId: 'a-1', localId: 1 }));
+    expect(avatarInterpolationBuffer.trackedAvatars()).not.toContain('a-1');
+  });
+
+  it('reset interpolasyon tamponunu da temizler', () => {
+    const store = createConnectionStore();
+    store.getState().applyEvent(
+      envelope('world.avatar.upsert', 'ses-1', {
+        avatarId: 'a-1',
+        localId: 1,
+        name: null,
+        position: { x: 0, y: 0, z: 0 },
+        rotation: { x: 0, y: 0, z: 0, w: 1 },
+      }),
+    );
+    expect(avatarInterpolationBuffer.trackedAvatars()).toContain('a-1');
+    store.getState().reset();
+    expect(avatarInterpolationBuffer.trackedAvatars()).toEqual([]);
   });
 });

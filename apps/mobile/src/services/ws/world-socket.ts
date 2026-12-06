@@ -19,8 +19,8 @@
 import {
   SCHEMA_VERSION,
   type CommandEnvelope,
+  type CommandPayload,
   type EventEnvelope,
-  type HeartbeatPayload,
   type WorldCommandType,
 } from '@opensim-client/contracts';
 import * as Crypto from 'expo-crypto';
@@ -175,7 +175,7 @@ export class WorldSocket {
    * Komut zarfı gönderir (heartbeat Faz 05'te; diğer allowlist komutları
    * ilerleyen fazlarda). Bağlantı açık ve sessionId biliniyordur.
    */
-  sendCommand(type: WorldCommandType, payload: HeartbeatPayload | Record<string, unknown>): void {
+  sendCommand(type: WorldCommandType, payload: CommandPayload): void {
     if (this.socket === null || this.status !== 'connected' || this.sessionId === null) {
       this.log.warn('ws', 'komut gönderilemedi (bağlantı/oturum hazır değil)', { type });
       return;

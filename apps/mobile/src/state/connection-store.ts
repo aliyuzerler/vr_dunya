@@ -15,6 +15,7 @@ import { create } from 'zustand';
 
 import type { WorldConnectionStatus } from '@/services/ws/world-socket';
 import { useWorldStore } from '@/state/world-store';
+import { avatarInterpolationBuffer } from '@/world/avatar-interpolation';
 
 export interface ConnectionStoreState {
   /** Taşıma durumu (ConnectionStatusBadge bu ekseni gösterir). */
@@ -23,6 +24,8 @@ export interface ConnectionStoreState {
   sessionId: string | null;
   /** Gateway oturum durum makinesi (AwaitingGrid/Active/...). */
   sessionStatus: SessionStatePayload['status'] | null;
+  /** session.state payload'undan: KENDİ OpenSim agent UUID'miz (Faz 08). */
+  selfAgentId: string | null;
   /** world.region.joined ile gelen bölge adı. */
   regionName: string | null;
   /** Son olayın yerel alım zamanı (ms epoch). */
@@ -41,6 +44,7 @@ export function createConnectionStore() {
     status: 'disconnected',
     sessionId: null,
     sessionStatus: null,
+    selfAgentId: null,
     regionName: null,
     lastEventAt: null,
     lastNotice: null,
@@ -50,7 +54,11 @@ export function createConnectionStore() {
     },
 
     applyEvent(event) {
-      set({ lastEventAt: Date.now() });
+      const receivedMs = Date.now();
+      set({ lastEventAt: receivedMs });
+      // Hareket yumuşatma: avatar transform'ları interpolasyon tamponuna beslenir
+      // (authoritative örnekler; ekran sampleAt ile aradaki zamanı okur — Faz 08).
+      avatarInterpolationBuffer.pushFromEvent(event, receivedMs);
       // Dünya olayları (region/object/avatar) world-store'a dağıtılır
       // (prompts/07 Görev 5: gateway event'lerinden sahne durumu).
       useWorldStore.getState().applyEvent(event);
@@ -60,6 +68,7 @@ export function createConnectionStore() {
           set((state) => ({
             sessionStatus: payload.status,
             sessionId: event.sessionId ?? state.sessionId,
+            selfAgentId: payload.agentId ?? null,
           }));
           break;
         }
@@ -88,11 +97,13 @@ export function createConnectionStore() {
         status: 'disconnected',
         sessionId: null,
         sessionStatus: null,
+        selfAgentId: null,
         regionName: null,
         lastEventAt: null,
         lastNotice: null,
       });
       useWorldStore.getState().reset();
+      avatarInterpolationBuffer.reset();
     },
   }));
 }

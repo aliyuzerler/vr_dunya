@@ -132,4 +132,37 @@ public sealed class GridSessionFlowTests
         }
         Assert.Fail($"Oturum beklenen sürede {expected} durumuna geçmedi.");
     }
+
+    // ── Faz 08: session.state payload'unda agentId (sözleşme: session-state.schema.json) ──
+
+    [Fact]
+    public async Task IlkOlay_AgentId_GridBaglaninca_Dolu()
+    {
+        await using var factory = new GatewayTestAppFactory();
+        factory.FakeAdapter.NextResult = GridConnectionResult.Connected("33333333-3333-4333-8333-333333333333");
+        var token = await AuthTests.LoginAsync(factory);
+
+        var (_, firstEvent, ws) = await OpenAndReadFirstEventAsync(factory, token);
+        await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "test bitti", CancellationToken.None);
+
+        Assert.Equal("session.state", firstEvent.GetProperty("type").GetString());
+        var payload = firstEvent.GetProperty("payload");
+        Assert.Equal("Active", payload.GetProperty("status").GetString());
+        Assert.Equal("33333333-3333-4333-8333-333333333333", payload.GetProperty("agentId").GetString());
+    }
+
+    [Fact]
+    public async Task IlkOlay_AgentId_GridYokken_Null()
+    {
+        await using var factory = new GatewayTestAppFactory();
+        factory.FakeAdapter.NextResult = GridConnectionResult.NotAvailable;
+        var token = await AuthTests.LoginAsync(factory);
+
+        var (_, firstEvent, ws) = await OpenAndReadFirstEventAsync(factory, token);
+        await ws.CloseAsync(WebSocketCloseStatus.NormalClosure, "test bitti", CancellationToken.None);
+
+        var payload = firstEvent.GetProperty("payload");
+        Assert.Equal("AwaitingGrid", payload.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, payload.GetProperty("agentId").ValueKind);
+    }
 }

@@ -18,11 +18,20 @@ export interface RegionMinimapProps {
   readonly sizeY: number;
   readonly entities: readonly WorldEntity[];
   readonly maxDots?: number;
+  /** KENDİ agent UUID'miz (session.state agentId) — işaretli gösterilir. */
+  readonly selfAvatarId?: string | null;
 }
 
 const DOT_SIZE = 5;
+const SELF_DOT_SIZE = 9;
 
-export function RegionMinimap({ sizeX, sizeY, entities, maxDots = 400 }: RegionMinimapProps) {
+export function RegionMinimap({
+  sizeX,
+  sizeY,
+  entities,
+  maxDots = 400,
+  selfAvatarId = null,
+}: RegionMinimapProps) {
   const shown = entities.slice(0, maxDots);
   return (
     <View style={styles.wrap} testID="world-minimap">
@@ -30,17 +39,26 @@ export function RegionMinimap({ sizeX, sizeY, entities, maxDots = 400 }: RegionM
         {shown.map((entity) => {
           const leftPct = (entity.position.x / sizeX) * 100;
           const topPct = (1 - entity.position.y / sizeY) * 100; // kuzey yukarı
+          const isSelf = entity.kind === 'avatar' && entity.id === selfAvatarId;
+          const size = isSelf ? SELF_DOT_SIZE : DOT_SIZE;
           return (
             <View
               key={entity.id}
               style={[
                 styles.dot,
                 entity.kind === 'avatar' ? styles.dotAvatar : styles.dotObject,
+                isSelf ? styles.dotSelf : null,
                 {
                   left: `${Math.min(100, Math.max(0, leftPct))}%`,
                   top: `${Math.min(100, Math.max(0, topPct))}%`,
+                  width: size,
+                  height: size,
+                  borderRadius: size / 2,
+                  marginLeft: -size / 2,
+                  marginTop: -size / 2,
                 },
               ]}
+              testID={isSelf ? 'minimap-self' : undefined}
             />
           );
         })}
@@ -78,6 +96,11 @@ const styles = StyleSheet.create({
   },
   dotObject: { backgroundColor: '#0E7490' },
   dotAvatar: { backgroundColor: '#B45309' },
+  dotSelf: {
+    backgroundColor: '#38BDF8',
+    borderColor: '#0C4A6E',
+    borderWidth: 2,
+  },
   axisRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

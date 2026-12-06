@@ -16,8 +16,11 @@
 
   <ItemGroup>
     <!-- LibreMetaverse 3.5.0: OpenSimulator viewer protokolü (login + LLUDP + caps).
-         net10.0 hedefi Faz 00 spike'ıyla kanıtlandı; sürüm Directory.Packages.props'ta. -->
+         net10.0 hedefi Faz 00 spike'ıyla kanıtlandı; sürüm Directory.Packages.props'ta.
+         MeshFoundry + ModelFormats: prim→GLB asset hattı (Faz 08; Faz 00/06 kanıtlı). -->
     <PackageReference Include="LibreMetaverse" />
+    <PackageReference Include="LibreMetaverse.Rendering.MeshFoundry" />
+    <PackageReference Include="LibreMetaverse.ModelFormats" />
   </ItemGroup>
 
   <!--

@@ -12,20 +12,21 @@ OpenSimulator tabanlı sosyal sanal dünya istemcisi: React Native mobil uygulam
 - **Faz 03 tamamlandı (2026-12-05, PASS)** — gerçek OpenSimulator bağlantısı: LibreMetaverse 3.5.0 grid adapter'ı (`LibreMetaverseSessionAdapter`: login/logout, oturum registry'si, üst sınır), sunucu tarafı hesap eşlemesi (`IOpenSimCredentialStore`), gerçek grid **sandbox'ta kuruldu ve doğrulandı** (OpenSimulator 0.9.3.0 standalone, `scripts/dev/opensim-setup.sh` — sudo'suz .NET 8 runtime + libgdiplus), oturum durum makinesi tamamlandı (Active/Failed/AwaitingGrid geçişleri), gerçek grid entegrasyon testleri (env-gated) + redaksiyon güvencesi. Gateway 43/43 test (gerçek grid + gerçek PostgreSQL dahil). Rapor: `docs/phase-reports/PHASE-03.md`.
 - Faz 02: gateway omurgası (5 katman, JWT, `gateway.sessions` migration, WS iskeleti, rate limit, health) — `docs/phase-reports/PHASE-02.md`.
 - **Faz 07 tamamlandı (2026-12-06, PASS)** — dünya sahnesi ve nesne gösterimi (renderer'sız görünürlük): gateway'e prim şekil zenginleştirmesi (`PrimShapeMapper`: profile/path → Box/Sphere/Cylinder/Sculpt; Faz 06 spike kombinasyonlarıyla birebir) + sözleşmeye opsiyonel `shape` alanı; istemcide renderer-bağımsız WorldEntity (localId/regionHandle/pcode/shape/timestamp), koordinat adapter'ı (OS→Y-up right-handed; **konjugasyonla** dönüş taşıma — vektör-düzeyi fiziksel testlerle), dünya store'u (duplicate/out-of-order/eviction korumaları + sayaçlar), cull/LOD/coalesce/evict politikaları, fallback geometri + debug label; dünya ekranında canlı 2D minimap + istatistikler. Mobil 127/127 test, sözleşme 44/44; benchmark 100/500/1000 obje: 2/57/243 ms. Asset endpoint + 3D görselleştirme Faz 08'e (açıkça işlendi — PHASE-07.md §6). Rapor: `docs/phase-reports/PHASE-07.md`.
-- Sıradaki faz: **Faz 08 — Avatar Movement** (WS komut hattı avatar.move/look + hareket tahmin/interpolasyon; IWorldRenderer portu arkasında 3D doğrulama). NOT: Faz 06 nihai renderer kararı cihaz ölçümüyle kapanacak (PHASE-06.md §5 runbook); asset endpoint Faz 08'in ilk maddesi (PHASE-07.md §6 tasarım).
+- **Faz 08 tamamlandı (2026-12-06, PASS)** — avatar ve hareket + asset hattı: istemciye basılı-tutma hareket HUD'ı (avatar.move/avatar.look, gateway 30/sn limitinin altında 10 komut/sn tavan + aktif bayrak yeniden gönderimi), authoritative transform'ları yumuşatan interpolasyon katmanı (120 ms görsel gecikme + ≤250 ms sınırlı dead-reckoning; **authoritative store ASLA yazılmaz**), `session.state`'e `agentId` alanı (istemci kendi avatarını minimap'ta cyan işaretle gösteriyor), Faz 07'den devreden gateway asset endpoint'i (HMAC imzalı ≤60 sn URL + ownership, ≤2 MB, `model/gltf-binary` MIME allowlist, TTL'li disk cache, 30/dk rate limit) ve gerçek prim→GLB hattının adapter'a taşınması (MeshFoundry → GltfExporter). Mobil 155/155 test, sözleşme 45/45, gateway 89/89 (Release build temiz). 3D renderer kararı cihaz ölçümü bekliyor (açık maddeler: PHASE-08.md §6). Rapor: `docs/phase-reports/PHASE-08.md`.
+- Sıradaki faz: **Faz 09 — Chat ve arkadaşlar** (chat.send/chat.message hattı canlı ve testli; arkadaşlık akışları + chat ekranı). NOT: Faz 06 nihai renderer kararı cihaz ölçümüyle kapanacak (PHASE-06.md §5 runbook); asset canlı-grid doğrulaması env-gated Faz 09'da.
 
 
 ## Ekran Görüntüleri
 
-> **Not:** Bunlar uygulamanın gerçek ekranlarının (gerçek tema, metin ve bileşen düzeniyle) hazırlanmış **taslak HTML önizlemeleridir** — cihaz/emülatör ekran görüntüsü DEĞİLDİR (sandbox'ta cihaz yok). Her görüntüde "TASLAK ÖNİZLEME" etiketi bulunur. Faz 08'de 3D sahne, cihaz çalışmalarıyla gerçek ekran görüntüleri gelir.
+> **Not:** Bunlar uygulamanın gerçek ekranlarının (gerçek tema, metin ve bileşen düzeniyle) hazırlanmış **taslak HTML önizlemeleridir** — cihaz/emülatör ekran görüntüsü DEĞİLDİR (sandbox'ta cihaz yok). Her görüntüde "TASLAK ÖNİZLEME" etiketi bulunur. 3D sahne ve cihaz ekran görüntüleri cihaz çalışmalarıyla gelir (renderer kararı: PHASE-06 §5 runbook).
 
 | Splash | Giriş | Lobi |
 |---|---|---|
 | ![Splash](screenshots/01-splash.png) | ![Giriş](screenshots/02-login.png) | ![Lobi](screenshots/03-lobi.png) |
 
-| Dünya (canlı region + minimap) | Profil | Arkadaşlar |
-|---|---|---|
-| ![Dünya](screenshots/04-dunya.png) | ![Profil](screenshots/05-profil.png) | ![Arkadaşlar](screenshots/06-arkadaslar.png) |
+| Dünya (Faz 07: minimap + istatistik) | **Dünya (Faz 08: hareket HUD + self avatar)** | Profil | Arkadaşlar |
+|---|---|---|---|
+| ![Dünya](screenshots/04-dunya.png) | ![Dünya Hareket](screenshots/08-dunya-hareket.png) | ![Profil](screenshots/05-profil.png) | ![Arkadaşlar](screenshots/06-arkadaslar.png) |
 ## Depo yapısı
 
 ```

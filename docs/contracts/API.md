@@ -42,6 +42,8 @@ Faz 02 itibarıyla geçerli REST uçları. Oturum durumu ve WS akışı: [WEBSOC
 | `/dev/login` | POST | - | **YALNIZCA Development**: `{username, password}` → `{accessToken, tokenType}`. Üretimde eşlenmez (404). |
 | `/api/v1/sessions` | GET | Bearer | Kullanıcının son oturumları: `{items: AppSessionDto[], count}` |
 | `/api/v1/sessions/{id}` | GET | Bearer | Oturum detayı; **ownership denetimi** başkasının oturumunda `SESSION_NOT_FOUND` (404) |
+| `/api/v1/sessions/{sessionId}/assets/{assetId}/signed-url` | POST | Bearer | **Faz 08**: kendi oturumu için kısa ömürlü imzalı asset URL'si üretir → `{url, expiresAtUnixSeconds, assetId, sessionId, ttlSeconds}`. Başkasının oturumu 404; `Assets:SigningKey` yapılandırılmamışsa 503. |
+| `/api/v1/assets/{assetId}.glb` | GET | İmza (anonim) | **Faz 08**: imzalı URL'den GLB indirme — `?sessionId=&exp=&sig=` (HMAC-SHA256, unix saniye exp). MIME allowlist: yalnız `model/gltf-binary`; gövde ≤ `Assets:MaxGlbBytes` (2 MB); `assets` rate limit; disk cache TTL'li. Hata kodları: `ASSET_REQUEST_INVALID` (400), `ASSET_SIGNATURE_EXPIRED` (401), `ASSET_SIGNATURE_INVALID` (403), `ASSET_NOT_FOUND` (404), `ASSET_TOO_LARGE` (413), `ASSET_UNSUPPORTED` (422), `ASSET_SOURCE_TIMEOUT` (504), `ASSET_SIGNING_UNAVAILABLE` (503). |
 | `/ws` | GET (upgrade) | Bearer | WebSocket — bkz. [WEBSOCKET.md](./WEBSOCKET.md) |
 | `/openapi/v1.json` | GET | - | OpenAPI dokümanı (yalnız Development) |
 | `/dev/error` | GET | - | Yalnız Development: hata zarfını denemek için kasıtlı 500 |
@@ -69,6 +71,7 @@ Faz 02 itibarıyla geçerli REST uçları. Oturum durumu ve WS akışı: [WEBSOC
 | `auth` (`/dev/login`) | IP başına | 5 istek/dk (sabit pencere, kuyruksuz) |
 | `api` (`/api/v1/*`) | Kullanıcı başına (anonimde IP) | 100 istek/dk |
 | `ws` (`/ws`) | Kullanıcı başına | 2 eşzamanlı bağlantı |
+| `assets` (`/api/v1/assets/*`) | Kullanıcı başına (anonimde IP) | 30 istek/dk (Faz 08) |
 
 Sınır aşıldığında 429 + `RATE_LIMITED` hata zarfı; sabit pencereli politikalarda `Retry-After` (saniye) başlığı döner.
 

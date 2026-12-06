@@ -34,8 +34,12 @@ builder.Services.AddScoped<WorldCommandService>();
 
 // OpenSimAdapter: gerçek LibreMetaverse grid adapter'ı (Faz 03 — login/logout).
 // SINGLETON: oturum registry'si (GridClient'lar) süreç ömründe yaşar; WS bağlantıları
-// istek kapsamlarını aşar.
-builder.Services.AddSingleton<IOpenSimSessionAdapter, LibreMetaverseSessionAdapter>();
+// istek kapsamlarını aşar. Faz 08: aynı örnek IAssetContentSource'u da karşılar
+// (canlı oturumun region'ındaki prim → MeshFoundry → GLB hattı).
+builder.Services.AddSingleton<LibreMetaverseSessionAdapter>();
+builder.Services.AddSingleton<IOpenSimSessionAdapter>(sp => sp.GetRequiredService<LibreMetaverseSessionAdapter>());
+builder.Services.AddSingleton<OpenSimGateway.Application.Assets.IAssetContentSource>(sp =>
+    sp.GetRequiredService<LibreMetaverseSessionAdapter>());
 
 // Grid bağlantı ayarları ("OpenSim" bölümü — LoginUri boşken adapter dürüstçe
 // NotAvailable döner; grid yapılandırılmadan sahte bağlantı üretilemez).
@@ -194,6 +198,7 @@ app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.Health
 });
 
 app.MapSessionEndpoints();
+app.MapAssetEndpoints(); // Faz 08: imzalı asset URL + GLB indirme (PHASE-07 §6 tasarımı)
 app.MapWebSocketEndpoint(); // /ws — kimlik doğrulamalı WS iskeleti (Faz 02 Görev 6)
 
 if (app.Environment.IsDevelopment())

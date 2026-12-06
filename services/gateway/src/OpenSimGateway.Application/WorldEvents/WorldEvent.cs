@@ -55,8 +55,14 @@ public sealed record WorldEvent
     // ── Fabrikalar: tek kaynak şemalarla birebir payload'lar ────────────────
     // (packages/contracts/schemas/v1/events/*.schema.json + node testleri güvencesi)
 
-    public static WorldEvent SessionState(Guid sessionId, string status, string reconnectState) =>
-        Create("session.state", sessionId, new { status, reconnectState });
+    /// <summary>
+    /// session.state — Faz 08: payload'a opsiyonel <c>agentId</c> eklendi (OpenSim
+    /// agent UUID'si; oturum grid'e bağlandığında dolu, değilse null). İstemci
+    /// kendi avatarını dünya sahnesinde işaretlemek için kullanır (sözleşme
+    /// session-state.schema.json v1'e agentId alanı eklendi).
+    /// </summary>
+    public static WorldEvent SessionState(Guid sessionId, string status, string reconnectState, string? agentId = null) =>
+        Create("session.state", sessionId, new { status, reconnectState, agentId });
 
     public static WorldEvent RegionJoined(Guid sessionId, string name, string handle, int sizeX, int sizeY) =>
         Create("world.region.joined", sessionId, new { name, handle, sizeX, sizeY });

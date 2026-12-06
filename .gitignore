@@ -23,3 +23,5 @@ obj/
 TestResults/
 .DS_Store
 .dotnet/
+.tools/
+download/

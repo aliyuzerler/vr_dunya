@@ -167,6 +167,37 @@ test('session-state.schema.json: event-envelope sözleşmesini genişletir (allO
   assert.equal(validateSessionState(invalidEnvelope), false);
 });
 
+test('session-state.schema.json: agentId alanı (Faz 08) — Active ile dolu, diğerinde null', () => {
+  // Active oturumda gateway agent UUID'si gönderir
+  const active = {
+    eventId: 'f77c82a0-23ce-4991-91cf-c6275d4736a8',
+    type: 'session.state',
+    schemaVersion: 1,
+    sessionId: '447eee71-4f3b-4251-b033-71dfde1b1c46',
+    occurredAt: '2026-12-05T01:37:38.7722516+00:00',
+    payload: {
+      status: 'Active',
+      reconnectState: 'None',
+      agentId: '33333333-3333-4333-8333-333333333333',
+    },
+  };
+  assert.equal(validateSessionState(active), true, JSON.stringify(validateSessionState.errors));
+
+  // Grid'e bağlanmamış oturumda agentId null
+  const inactive = {
+    ...active,
+    payload: { status: 'AwaitingGrid', reconnectState: 'Pending', agentId: null },
+  };
+  assert.equal(validateSessionState(inactive), true, JSON.stringify(validateSessionState.errors));
+
+  // agentId string olmalı (sayı/nesne reddedilir)
+  const invalidType = {
+    ...active,
+    payload: { status: 'Active', reconnectState: 'None', agentId: 42 },
+  };
+  assert.equal(validateSessionState(invalidType), false);
+});
+
 // ── Faz 04: normalleştirilmiş dünya olayları + komut sözleşmesi ──────────────
 
 /** Olay şemasını allOf (envelope) ile derler ve geçerli/geçersiz örnek koşar. */

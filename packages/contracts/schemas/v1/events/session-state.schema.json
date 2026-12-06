@@ -21,6 +21,11 @@
         "reconnectState": {
           "enum": ["None", "Pending", "Reconnecting", "Aborted"],
           "description": "Yeniden bağlanma durumu (Domain: ReconnectState). Grid bağlantısı beklenirken Pending, kapalı oturumda Aborted."
+        },
+        "agentId": {
+          "type": ["string", "null"],
+          "format": "uuid",
+          "description": "OpenSim agent UUID'si (Faz 08). Oturum grid'e bağlandığında dolu (Active), diğer durumlarda null. İstemci kendi avatarını sahnedeki avatar varlıklarıyla eşleştirmek için kullanır; başka amaçla kimlik taşımaz."
         }
       }
     }

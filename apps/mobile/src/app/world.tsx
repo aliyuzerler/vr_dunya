@@ -6,12 +6,15 @@ import { ConnectionStatusBadge } from '@/components/connection-status-badge';
 import { ScreenContainer } from '@/components/screen-container';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { MovementHud } from '@/components/world/movement-hud';
 import { RegionMinimap } from '@/components/world/region-minimap';
 import { Spacing } from '@/constants/theme';
 import { worldConnection } from '@/services/ws/world-connection';
 import { useConnectionStore } from '@/state/connection-store';
 import { useWorldStore } from '@/state/world-store';
 import { strings } from '@/strings';
+import { useDisplayEntities } from '@/world/use-display-entities';
+import type { MovementTickCommand } from '@/world/movement-controller';
 
 /**
  * Dünya ekranı (docs/05_UI_UX.md 'Dünya/region yükleme' + '3D world view').
@@ -28,6 +31,7 @@ export default function WorldScreen() {
   const status = useConnectionStore((state) => state.status);
   const sessionStatus = useConnectionStore((state) => state.sessionStatus);
   const sessionId = useConnectionStore((state) => state.sessionId);
+  const selfAgentId = useConnectionStore((state) => state.selfAgentId);
   const regionName = useConnectionStore((state) => state.regionName);
   const lastNotice = useConnectionStore((state) => state.lastNotice);
 
@@ -35,9 +39,22 @@ export default function WorldScreen() {
   const entities = useWorldStore((state) => state.entities);
   const stats = useWorldStore((state) => state.stats);
 
+  // Görsel yumuşatma: avatar pozisyonları interpolasyon tamponundan okunur
+  // (authoritative store alanı DEĞİŞMEZ — AGENTS.md §7). İstatistikler
+  // authoritative entity listesinden hesaplanır.
+  const displayEntities = useDisplayEntities(entities);
   const entityList = Object.values(entities);
+  const avatarList = entityList.filter((e) => e.kind === 'avatar');
   const objectCount = entityList.filter((e) => e.kind === 'object').length;
-  const avatarCount = entityList.filter((e) => e.kind === 'avatar').length;
+  const avatarCount = avatarList.length;
+  const sessionActive = status === 'connected' && sessionStatus === 'Active';
+
+  const handleMovementCommand = (command: MovementTickCommand): void => {
+    worldConnection.sendCommand(
+      command.kind === 'move' ? 'avatar.move' : 'avatar.look',
+      command.payload,
+    );
+  };
 
   useEffect(() => {
     worldConnection.connect();
@@ -74,9 +91,28 @@ export default function WorldScreen() {
           <ThemedText type="smallBold" style={styles.cardTitle}>
             {strings.world.minimapTitle}
           </ThemedText>
-          <RegionMinimap sizeX={region.sizeX} sizeY={region.sizeY} entities={entityList} />
+          <RegionMinimap
+            sizeX={region.sizeX}
+            sizeY={region.sizeY}
+            entities={displayEntities}
+            selfAvatarId={selfAgentId}
+          />
         </ThemedView>
       ) : null}
+
+      {sessionActive ? (
+        <MovementHud onCommand={handleMovementCommand} />
+      ) : (
+        <ThemedView
+          type="backgroundElement"
+          style={styles.card}
+          testID="world-movement-unavailable"
+        >
+          <ThemedText type="small" themeColor="textSecondary">
+            {strings.world.movement.unavailable}
+          </ThemedText>
+        </ThemedView>
+      )}
 
       {lastNotice !== null ? (
         <ThemedView type="backgroundSelected" style={styles.card} testID="world-notice">

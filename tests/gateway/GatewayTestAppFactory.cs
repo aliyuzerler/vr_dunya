@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using OpenSimGateway.Application.Assets;
 using OpenSimGateway.Application.Ports;
 using OpenSimGateway.Application.WorldEvents;
 using OpenSimGateway.Application.Sessions;
@@ -173,6 +174,33 @@ internal sealed class FixedCredentialStore(OpenSimCredentials credentials) : IOp
     public OpenSimCredentials? Resolve(Guid appUserId, string openSimGridId) => credentials;
 }
 
+/// <summary>
+/// AÇIKÇA ETİKETLENMİŞ TEST DOUBLE (AGENTS.md §9): asset içerik kaynağı —
+/// canlı grid prim→GLB hattının (LibreMetaverseAssetContentSource) yerine geçer.
+/// Çağrı sayacı cache isabeti doğrulaması için tutulur.
+/// </summary>
+public sealed class FakeAssetContentSource : IAssetContentSource
+{
+    public int Calls { get; private set; }
+
+    /// <summary>Asset sonucu üreten kancası; null ise NotFound.</summary>
+    public Func<Guid, Guid, AssetFetchResult>? Handler { get; set; }
+
+    /// <summary>Kaynakta gecikme simülasyonu (timeout testi için).</summary>
+    public TimeSpan? Delay { get; set; }
+
+    public async Task<AssetFetchResult> GetGlbAsync(Guid sessionId, Guid assetId, CancellationToken cancellationToken = default)
+    {
+        Calls++;
+        if (Delay is { } delay)
+        {
+            await Task.Delay(delay, cancellationToken);
+        }
+
+        return Handler is null ? AssetFetchResult.NotFound() : Handler(sessionId, assetId);
+    }
+}
+
 public class GatewayTestAppFactory : WebApplicationFactory<Program>
 {
     public InMemorySessionRepository SessionRepository { get; } = new();
@@ -186,6 +214,11 @@ public class GatewayTestAppFactory : WebApplicationFactory<Program>
     public bool UseFakeAdapter { get; set; } = true;
 
     public FakeOpenSimSessionAdapter FakeAdapter { get; } = new();
+
+    /// <summary>Faz 08: asset içerik kaynağı test double'ı (varsayılan açıksa kullanılır).</summary>
+    public bool UseFakeAssetSource { get; set; } = true;
+
+    public FakeAssetContentSource FakeAssets { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -205,6 +238,13 @@ public class GatewayTestAppFactory : WebApplicationFactory<Program>
                 // testler gerçek grid login'i denemez (yavaş + ortama bağlı olurdu).
                 services.RemoveAll<IOpenSimSessionAdapter>();
                 services.AddSingleton<IOpenSimSessionAdapter>(FakeAdapter);
+            }
+
+            if (UseFakeAssetSource)
+            {
+                // Gerçek prim→GLB kaynağını etiketli fake ile değiştir (sandbox'ta grid yok).
+                services.RemoveAll<IAssetContentSource>();
+                services.AddSingleton<IAssetContentSource>(FakeAssets);
             }
         });
     }

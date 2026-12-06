@@ -13,9 +13,19 @@ import { logger } from '@/lib/logger';
 import { useAuthStore } from '@/state/auth-store';
 import { useConnectionStore } from '@/state/connection-store';
 import { WorldSocket, type WorldConnectionStatus } from '@/services/ws/world-socket';
+import type { CommandPayload, WorldCommandType } from '@opensim-client/contracts';
 
 export class WorldConnectionController {
   private socket: WorldSocket | null = null;
+
+  /**
+   * Bağlı WS üzerinden allowlist komutu gönderir (Faz 08: avatar.move/look
+   * HUD hattı). Bağlantı/oturum hazır değilken sessizce yoksayılır —
+   * WorldSocket zaten günlükler; sahte başarı üretilmez.
+   */
+  sendCommand(type: WorldCommandType, payload: CommandPayload): void {
+    this.socket?.sendCommand(type, payload);
+  }
 
   /**
    * Giriş yapılmışsa WS bağlantısını açar/bırakır. Zaten bağlanılıyorsa

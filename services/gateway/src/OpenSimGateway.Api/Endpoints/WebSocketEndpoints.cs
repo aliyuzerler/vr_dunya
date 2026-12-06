@@ -96,7 +96,7 @@ public static class WebSocketEndpoints
                 // İlk olay: oturum durumu (sözleşme: packages/contracts event-envelope).
                 // Doğrudan gönderilir; kanal akışı bundan sonra başlar (sıra korunur).
                 await SendEventAsync(webSocket, WorldEvent.SessionState(
-                    session.Id, session.Status.ToString(), session.ReconnectState.ToString()));
+                    session.Id, session.Status.ToString(), session.ReconnectState.ToString(), session.OpenSimAgentId));
 
                 // Çift döngü: alım (komutlar) + gönderim (olaylar) eşzamanlı çalışır.
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted);

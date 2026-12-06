@@ -25,13 +25,15 @@ Bağlantı kurulunca gateway bir **oturum** açar (domain: `AppSession`; kalıc�
   "occurredAt": "2026-12-05T01:37:38.7722516+00:00",
   "payload": {
     "status": "AwaitingGrid",
-    "reconnectState": "Pending"
+    "reconnectState": "Pending",
+    "agentId": null
   }
 }
 ```
 
 - Zarf sözleşmesi (tek kaynak): `packages/contracts/schemas/v1/event-envelope.schema.json`; `session.state` payload sözleşmesi: `schemas/v1/events/session-state.schema.json`.
 - `eventId` UUID v4'tür; istemci tekilleştirme (deduplication) için kullanır.
+- **Faz 08**: payload'da opsiyonel `agentId` (OpenSim agent UUID'si) — oturum grid'e bağlandığında (Active) dolu, diğer durumlarda `null`. İstemci kendi avatarını `world.avatar.*` olaylarındaki `avatarId` ile eşleştirip sahnedeki kendi placeholder avatarını işaretlemek için kullanır; başka kimlik amacı taşımaz.
 - **Faz 03 gerçeği**: WS açılışında sunucu GERÇEK grid login'i yapar (LibreMetaverse; kimlik bilgileri sunucu tarafından eşlenir — `IOpenSimCredentialStore`; istemciden ASLA alınmaz). Login süresi WS handshake'i bloklar (`OpenSim:LoginTimeoutSeconds`, varsayılan 15 sn; Faz 04'te olay bazlı akışa döner). Sonuçlara göre ilk olay:
   - login başarılı → `status: "Active"`, `reconnectState: "None"` (gerçek agent oturumu açılır; kanıt: `GridLoginIntegrationTests`)
   - grid reddetti (ör. yanlış hesap) → `status: "Failed"`, `reconnectState: "Aborted"`

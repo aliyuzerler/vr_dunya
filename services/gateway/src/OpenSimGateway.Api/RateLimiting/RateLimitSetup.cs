@@ -17,6 +17,7 @@ public static class RateLimitSetup
     public const string AuthPolicy = "auth";
     public const string ApiPolicy = "api";
     public const string WsPolicy = "ws";
+    public const string AssetsPolicy = "assets";
 
     public static IServiceCollection AddGatewayRateLimiting(this IServiceCollection services)
     {
@@ -72,6 +73,18 @@ public static class RateLimitSetup
                     _ => new ConcurrencyLimiterOptions
                     {
                         PermitLimit = 2,
+                        QueueLimit = 0,
+                    }));
+
+            // Asset uçları (Faz 08): imzalı URL kimlik doğrulamasıdır (anonim GET);
+            // bölüm anahtarı kullanıcı yoksa IP'ye göre (UserPartitionKey davranışı).
+            options.AddPolicy(AssetsPolicy, httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    UserPartitionKey(httpContext),
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 30,
+                        Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0,
                     }));
         });
