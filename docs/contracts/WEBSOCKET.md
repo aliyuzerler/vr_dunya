@@ -9,6 +9,7 @@ Faz 02 iskeleti + Faz 03 gerçek grid bağlantısı: kimlik doğrulamalı handsh
 - **Reddetme biçimleri**:
   - Token yok/geçersiz → `401` (yükseltme yok)
   - Kullanıcı başına 2 eşzamanlı bağlantı aşılmışsa → `429` + `RATE_LIMITED` hata zarfı
+  - Banlı kullanıcı (Faz 14, tam ban): `403` `USER_BANNED` — token geçerli olsa bile WS reddedilir (login reddi yalnız başına yeterli değildir)
   - WebSocket yükseltmesi olmayan istek → `400` + `WEBSOCKET_REQUIRED`
 - Sunucu, HTTP düzeyinde 30 sn'de bir ping çerçevesi gönderir (`KeepAliveInterval`).
 
@@ -86,10 +87,20 @@ Komut zarfı: `packages/contracts/schemas/v1/commands/command-envelope.schema.js
 | `RATE_LIMITED` | Komut sınıra ulaştı |
 | `NOT_ACTIVE` | Oturumun canlı grid bağlantısı yok |
 | `EXECUTION_FAILED` | Grid tarafında yürütme hatası |
+| `POLICY_VIOLATION` | Moderasyon/gizlilik politikası komutu reddeder (Faz 14: hedef kullanıcı göndereni engellemiş → `friends.offer` reddi) |
 
 Bilinmeyen içerik çökertmez (AGENTS.md §5); her zaman sözleşmeli red veya sessiz kabul.
 
 ## Sunucudan istemciye olay akışı (Faz 04)
+
+### Moderasyon/gizlilik filtreleri (Faz 14 — prompts/14)
+
+Olay hattı köprüde (LibreMetaverseEventBridge) politika filtresinden geçer:
+
+- **chat.message**: gönderen alıcının **block/mute** listesindeyse ya da gönderende moderatör **sohbet yasağı** (ChatOnly ban) varsa mesaj o kullanıcıya İLETİLMEZ (olay sessizce düşürülür; blok tek yönlüdür).
+- **friends.online / friends.offline**: kullanıcının `showOnlineStatus=false` ayarı varsa presence olayları o kullanıcının oturumuna İLETİLMEZ (çevrimiçi durumu sızdırılmaz).
+- **friends.offer**: hedef kullanıcı göndereni engellemişse komut `POLICY_VIOLATION` red koduyla döner.
+- Filtre önbelleği ~30 sn TTL + yazma yollarında anında geçersizleştirme (block/ban/ayar değişikliği anında etkilidir).
 
 Normalleştirilmiş olaylar (LLUDP paket biçimi İSTEMCİYE SIZMAZ — docs/01 kuralı):
 `session.state` (Faz 02), `world.region.joined`, `chat.message`, `world.avatar.upsert/transform/remove`, `world.object.upsert/remove`, `friends.snapshot/online/offline/offer/response/removed` (Faz 09), `inventory.changed` (Faz 10), `system.warning|error|info`, `command.rejected`. Şemaları: `schemas/v1/events/`.

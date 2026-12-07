@@ -69,10 +69,11 @@ describe('Cüzdan ekranı (Faz 13)', () => {
 
     const screen = await renderScreen();
 
+    // Bakiye İÇERİĞİNİ bekle (testID her durumda var; react-query çözümlemesi
+    // tamamlanmadan '…' görünür — timing'e dayanıklı assert).
     await waitFor(() => {
-      expect(screen.getByTestId('wallet-balance')).toBeTruthy();
+      expect(screen.getByTestId('wallet-balance').props.children).toContain('760');
     });
-    expect(screen.getByTestId('wallet-balance').props.children).toContain('760');
     expect(screen.getByTestId('wallet-tx-amount-tx-1').props.children).toContain('+1000');
     expect(screen.getByTestId('wallet-tx-amount-tx-2').props.children).toContain('-240');
   });

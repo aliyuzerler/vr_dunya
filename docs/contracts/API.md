@@ -121,7 +121,44 @@ Iade simülasyonu (sandbox; sağlayıcı iadesi/itiraz sinyalinin karşılığı
 - `wallets.balance >= 0` check constraint + EF concurrency token (double-spend: paralel yazmada ikinci UPDATE 0 satır etkiler → 409).
 - Denetim: `Σcredit − Σdebit == balance` (StoreEconomyTests doğrular).
 
+## Moderasyon ve Gizlilik (Faz 14 — prompts/14)
+
+### POST /api/v1/moderation/reports
+Şikâyet raporu: gövde `{ targetType: "User"|"Object"|"ChatMessage", targetReference? (≤128, agent/nesne UUID ya da mesaj kaynağı), targetAppUserId? (GUID), reasonCode (katalog: Harassment|Hate|Spam|InappropriateContent|Cheating|PrivacyViolation|Other), description (≤2000) }`. Yanıt `{ caseId, status: "Open", targetType, reasonCode, createdAt }`. Katalog dışı gerekçe 400 `VALIDATION_FAILED`. Rate limit 20/dk.
+
+### GET /api/v1/moderation/reports
+Kullanıcının KENDİ raporları + durumları (şeffaflık): `{ items: [{ caseId, status, targetType, reasonCode, createdAt, updatedAt }] }`.
+
+### Block / mute (self-servis)
+- `POST /api/v1/moderation/blocks` gövde `{ appUserId }` → engelle (idempotent; kendini engelleme 400). `DELETE /api/v1/moderation/blocks/{appUserId}` → çöz. `GET /api/v1/moderation/blocks` → liste.
+- `POST /api/v1/moderation/mutes` / `DELETE .../mutes/{appUserId}` / `GET .../mutes` → sessize alma (yalnız sohbet görünürlüğü).
+- Politika etkisi (WS hattında uygulanır): **block** → engellenen kullanıcının chat mesajları engelleyene İLETİLMEZ + arkadaşlık teklifi `POLICY_VIOLATION` ile reddedilir + DM kesilir; **mute** → yalnız chat görünürlüğü. Tek yönlüdür (B, A'yı engellemişse A'nın mesajları B'ye gider).
+
+### GET/PUT /api/v1/privacy/settings
+Kullanıcının gizlilik ayarları (yalnız kendi): `{ allowDirectMessages: "Everyone"|"Friends"|"None", showOnlineStatus, friendListVisibility: "Everyone"|"Friends"|"Private", showLocation, updatedAt }`. Varsayılan güvenli taraf: DM=Friends, konum kapalı. `showOnlineStatus=false` → `friends.online/offline` presence olayları o kullanıcı için İLETİLMEZ (köprü filtresi).
+
+### POST /api/v1/moderation/cases/{caseId}/appeal
+Yaptırım hedefi kullanıcının itirazı: `{ appealText (1..2000) }` → vaka `Appealed` durumuna geçer. Yalnız hedef itiraz edebilir (başkası 404 `CASE_NOT_FOUND`); yalnız `Actioned` vakaya itiraz edilir (409 `APPEAL_NOT_ALLOWED`).
+
+### Moderatör uçları (RBAC: `app_role` claim'i "moderator" ya da "admin")
+- `GET /api/v1/moderation/cases?status=` — vaka kuyruğu.
+- `POST /api/v1/moderation/cases/{caseId}/actions` — gövde `{ action: Claim|Note|Mute|Unmute|Ban|Unban|Dismiss|Resolve, notes (ZORUNLU 1..2000 — keyfi işlem engeli), reasonCode?, banUntil? }`. Mute = süreli sohbet yasağı (ChatOnly ban; `banUntil` zorunlu), Ban = giriş engeli. Yaptırım + vaka güncellemesi + audit kaydı AYNI DB transaction'ında.
+- `GET /api/v1/moderation/cases/{caseId}/actions` — vakanın değişmez audit zinciri (kim, ne zaman, ne, hangi gerekçeyle).
+- Normal kullanıcı token'ı ile moderatör uçları **403** (rol izolasyonu test edildi).
+
+### Ban etkisi
+Banlı kullanıcı: login 403 `USER_BANNED`; geçerli token'ı varsa bile WS `/ws` bağlantısı 403. Süreli ban dolunca kısıt kalkar. `Unban` yalnız moderatör eylemiyle (audit'e yazılır).
+
+### GET /api/v1/account/export
+Kullanıcı verisinin JSON dışa aktarılması (KVKK/GDPR taşınabilirlik): gizlilik ayarları, engel/sessiz listeleri, açtığı şikâyetler, cüzdan özeti, etkin yetkiler, aktif ban bilgisi. Yalnız KENDİ verisi.
+
+### Hesap silme (Görev 5)
+- `POST /api/v1/account/deletion-request` → talep `Scheduled` (7 gün bekleme penceresi; ikinci talep 409 `DELETION_ALREADY_SCHEDULED`).
+- `DELETE /api/v1/account/deletion-request` → vazgeçme.
+- `POST /api/v1/account/deletion-request/complete` → bekleme DOLMUŞSA anonimleştirme uygulanır (erken çağrı 409 `DELETION_GRACE_NOT_ELAPSED`). Gizlilik ayarları tam kapalıya döner, block/mute kayıtları temizlenir; **ekonomi kayıtları değişmez ledger'da saklanır** (yasal saklama — docs/PRIVACY_RETENTION.md).
+
 ## Rate limit (Faz 02)
+- Moderasyon/gizlilik yazma uçları (Faz 14): rapor/block/mute/itiraz/silme talebi — **20/dk** (`moderation` policy).
 
 | Politika | Kapsam | Sınır |
 |---|---|---|
