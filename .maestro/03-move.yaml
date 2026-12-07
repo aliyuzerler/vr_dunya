@@ -1,0 +1,16 @@
+# E2E-3: Hareket — dünya ekranında HUD ileri kontrolü (Faz 15 Görev 2)
+appId: com.anonymous.opensimdunya
+tags:
+  - move
+---
+- runFlow: 02-world-connect.yaml
+- assertVisible:
+    id: hud-forward
+    timeout: 20000
+- pressKey: power # ekranı uyandır (hareket kontrolü ön planda)
+- repeat:
+    times: 3
+    commands:
+      - pressKey: DPAD_UP
+- assertVisible:
+    id: world-connection-badge

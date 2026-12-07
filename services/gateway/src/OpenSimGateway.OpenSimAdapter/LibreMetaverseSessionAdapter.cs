@@ -479,7 +479,8 @@ public sealed partial class LibreMetaverseSessionAdapter(
     }
 
     /// <summary>Test gözlemi (InternalsVisibleTo): canlı grid oturum sayısı.</summary>
-    internal int ActiveSessionCount => _sessions.Count;
+    /// <summary>Aktif grid oturumu sayısı (Faz 15: /metrics gözlemlenebilirliği).</summary>
+    public int ActiveSessionCount => _sessions.Count;
 
     // ── Faz 14: agent dizini (moderasyon filtreleri için) ─────────────────
 

@@ -1,0 +1,17 @@
+# E2E-6: Kopuş/yeniden bağlanma — bağlantıyı kes → lobi → tekrar dünyaya (Faz 15 Görev 2)
+appId: com.anonymous.opensimdunya
+tags:
+  - critical
+  - reconnect
+---
+- runFlow: 02-world-connect.yaml
+- tapOn:
+    id: world-disconnect
+- assertVisible:
+    id: home-connection-badge
+    timeout: 15000
+- tapOn:
+    id: home-enter-world
+- assertVisible:
+    id: world-connection-badge
+    timeout: 20000

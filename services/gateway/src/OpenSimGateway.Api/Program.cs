@@ -240,6 +240,7 @@ app.MapInventoryEndpoints(); // Faz 10: envanter klasör okuma (REST snapshot) +
 app.MapStoreEndpoints(); // Faz 13: cüzdan + mağaza (ledger, katalog, satın alma, iade/yetki)
 app.MapModerationEndpoints(); // Faz 14: rapor/block/mute/ban/itiraz + moderatör vaka uçları
 app.MapPrivacyEndpoints(); // Faz 14: gizlilik ayarları + export + hesap silme
+app.MapMetricsEndpoints(); // Faz 15: Prometheus /metrics
 app.MapWebSocketEndpoint(); // /ws — kimlik doğrulamalı WS iskeleti (Faz 02 Görev 6)
 
 if (app.Environment.IsDevelopment())

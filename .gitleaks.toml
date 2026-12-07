@@ -1,0 +1,11 @@
+# Gitleaks yapılandırması (Faz 15 — prompts/15 Görev 8)
+# CI'da `gitleaks detect --config .gitleaks.toml` ile çalışır.
+title = "vr_dunya gitleaks politikası"
+
+[allowlist]
+  description = "Bilinçli TEST sabitleri (üretim secret'ı değil): JWT test imza anahtarı, dev auth yerel parolaları"
+  paths = [
+    '''tests/gateway/GatewaySkeletonTests\.cs''',
+    '''download/.*''', # teslimat kopyaları (aynı test dosyaları)
+    '''apps/mobile/src/app/login\.tsx''', # dev login yerel test formu (Faz 05'ten dev değerler)
+  ]

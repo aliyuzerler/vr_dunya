@@ -46,6 +46,7 @@ public static class WebSocketEndpoints
             var userId = http.User.GetAppUserId();
             if (userId is null)
             {
+                OpenSimGateway.Application.Observability.GatewayMetrics.WebSocketRejected();
                 return Results.Unauthorized();
             }
 
@@ -55,6 +56,7 @@ public static class WebSocketEndpoints
             var activeBan = await moderation.GetActiveBanAsync(userId.Value, http.RequestAborted);
             if (activeBan is not null)
             {
+                OpenSimGateway.Application.Observability.GatewayMetrics.WebSocketRejected();
                 return Results.Json(
                     ErrorEnvelope.Create(
                         code: "USER_BANNED",
@@ -74,6 +76,7 @@ public static class WebSocketEndpoints
 
             var gridId = SanitizeGridId(http.Request.Query["grid"].ToString());
             var webSocket = await http.WebSockets.AcceptWebSocketAsync();
+            OpenSimGateway.Application.Observability.GatewayMetrics.WebSocketConnected(); // Faz 15 ölçümü
 
             // Olay kanalı: adapter buraya yazar (IWorldEventSink), gönderim döngüsü boşaltır.
             // Bounded + DropOldest = backpressure: tıkanmada EN ESKİ olay düşürülür, en yeni
@@ -150,6 +153,9 @@ public static class WebSocketEndpoints
             }
             finally
             {
+                // Faz 15 ölçümü: aktif WS bağlantı göstergesi düşürülür.
+                OpenSimGateway.Application.Observability.GatewayMetrics.WebSocketDisconnected();
+
                 // Kanal kapanır: adapter'ın kalan olayları sessizce düşer.
                 channel.Writer.TryComplete();
 

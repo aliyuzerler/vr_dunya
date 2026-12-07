@@ -147,3 +147,32 @@ jobs:
       - name: Gradle assembleDebug
         working-directory: apps/${{ matrix.app }}/android
         run: ./gradlew assembleDebug --stacktrace
+
+  # Faz 15 — güvenlik taramaları (prompts/15 Görev 8): secret scan + bağımlılık denetimi.
+  security:
+    name: Güvenlik (gitleaks + bağımlılık denetimleri)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # gitleaks tüm commit geçmişini tarar
+
+      # Yapılandırma repodaki .gitleaks.toml (bilinçli test sabitleri allowlist'li).
+      - name: gitleaks — secret taraması
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm --prefix apps/mobile install --no-audit --no-fund
+      # Yüksek/kritik açık derlemeyi KIRAR; moderate raporlanır (yükseltme bütçesi ayrı).
+      - name: npm audit — mobil (high/critical kapısı)
+        run: npm --prefix apps/mobile audit --omit=dev --audit-level=high
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.x
+      - name: NuGet — savunmasız paket denetimi
+        run: dotnet list services/gateway/OpenSimGateway.slnx package --vulnerable --include-transitive

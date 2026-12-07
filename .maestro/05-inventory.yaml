@@ -1,0 +1,14 @@
+# E2E-5: Envanter — dünya → envanter ekranı listesi (Faz 15 Görev 2)
+appId: com.anonymous.opensimdunya
+tags:
+  - inventory
+---
+- runFlow: 02-world-connect.yaml
+- tapOn:
+    id: world-open-inventory
+- assertVisible:
+    id: inventory-list
+    timeout: 15000
+- assertVisible:
+    id: inventory-empty # boşsa dürüst boş durum; doluysa liste görünür
+    optional: true

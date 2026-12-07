@@ -70,7 +70,29 @@ public sealed class WorldCommandService(
     /// (<paramref name="connectionSessionId"/>) yetki kaynağıdır: zarftaki sessionId
     /// eşleşmezse SESSION_MISMATCH (farklı bir kullanıcının oturumuna komut enjekte edilemez).
     /// </summary>
-    public async Task<CommandProcessingResult> ProcessAsync(Guid connectionSessionId, string json, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Görünür işleme girişi (Faz 15): metriği tek dönüş noktasında yükseltir —
+    /// kabul/red ve sözleşmeli red kodu (gateway_commands_{accepted,rejected}_total).
+    /// </summary>
+    public async Task<CommandProcessingResult> ProcessAsync(
+        Guid connectionSessionId,
+        string json,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await ProcessCoreAsync(connectionSessionId, json, cancellationToken).ConfigureAwait(false);
+        if (result.Accepted)
+        {
+            OpenSimGateway.Application.Observability.GatewayMetrics.CommandAccepted();
+        }
+        else
+        {
+            OpenSimGateway.Application.Observability.GatewayMetrics.CommandRejected(result.RejectionCode ?? "UNKNOWN");
+        }
+
+        return result;
+    }
+
+    private async Task<CommandProcessingResult> ProcessCoreAsync(Guid connectionSessionId, string json, CancellationToken cancellationToken = default)
     {
         // 1) JSON çözümleme
         JsonDocument document;

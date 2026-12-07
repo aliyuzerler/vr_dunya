@@ -25,3 +25,6 @@ TestResults/
 .dotnet/
 .tools/
 download/
+
+# Faz 15: expo prebuild çıktısı — CI'da/yerelde yeniden üretilir, repoya işlenmez
+apps/mobile/android/

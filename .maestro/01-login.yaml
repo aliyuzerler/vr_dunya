@@ -1,0 +1,24 @@
+# E2E-1: Giriş akışı — splash → login formu → lobi (Faz 15 Görev 2)
+appId: com.anonymous.opensimdunya
+tags:
+  - critical
+  - login
+---
+- launchApp
+- assertVisible:
+    id: login-username-input
+- tapOn:
+    id: login-username-input
+- inputText:
+    id: login-username-input
+    text: devuser
+- tapOn:
+    id: login-password-input
+- inputText:
+    id: login-password-input
+    text: dev-local-pass
+- tapOn:
+    id: login-submit
+- assertVisible:
+    id: home-connection-badge
+    timeout: 15000

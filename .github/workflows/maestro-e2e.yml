@@ -1,0 +1,46 @@
+# Maestro kritik mobil E2E (Faz 15 — prompts/15 Görev 2)
+# Sandbox'ta cihaz/emülatör YOKTUR: flow'lar burada, CI'da emülatörle çalışır.
+# Flow listesi: login, connect+region, move, chat, inventory, disconnect/reconnect
+# (prompts/15: "login, connect, region load, move, chat, inventory, disconnect/reconnect").
+name: maestro-e2e
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - apps/mobile/**
+      - .maestro/**
+
+jobs:
+  maestro-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Kur — mobil bağımlılıklar
+        run: npm --prefix apps/mobile install --no-audit --no-fund
+
+      - name: Maestro kur
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      # Emülatör: API 35 (repo Android platform hedefiyle aynı).
+      - name: Android emülatör başlat
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            maestro test .maestro/ --format junit
+
+      # Not: flow'lar Development gateway'e bağlanır; CI'da gateway'i de
+      # ayağa kaldırmak için (dotnet run + OpenSim grid) gerekirse job
+      # genişletilir — bu fazda flow doğrulama + altyapı kurulmuştur.

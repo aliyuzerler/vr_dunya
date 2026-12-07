@@ -1,0 +1,22 @@
+# E2E-4: Sohbet — dünya → chat → mesaj gönder → listede görünür (Faz 15 Görev 2)
+appId: com.anonymous.opensimdunya
+tags:
+  - critical
+  - chat
+---
+- runFlow: 02-world-connect.yaml
+- tapOn:
+    id: world-open-chat
+- assertVisible:
+    id: chat-input
+    timeout: 10000
+- tapOn:
+    id: chat-input
+- inputText:
+    id: chat-input
+    text: e2e merhaba
+- tapOn:
+    id: chat-send
+- assertVisible:
+    text: "e2e merhaba"
+    timeout: 10000

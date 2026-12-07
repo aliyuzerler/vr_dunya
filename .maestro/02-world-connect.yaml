@@ -1,0 +1,30 @@
+# E2E-2: Bağlan ve region yükle — lobi → dünya (Faz 15 Görev 2)
+appId: com.anonymous.opensimdunya
+tags:
+  - critical
+  - connect
+---
+- launchApp
+- tapOn:
+    id: login-username-input
+- inputText:
+    id: login-username-input
+    text: devuser
+- tapOn:
+    id: login-password-input
+- inputText:
+    id: login-password-input
+    text: dev-local-pass
+- tapOn:
+    id: login-submit
+- assertVisible:
+    id: home-connection-badge
+    timeout: 15000
+- tapOn:
+    id: home-enter-world
+- assertVisible:
+    id: world-connection-badge
+    timeout: 20000
+- assertVisible:
+    id: world-region-map
+    timeout: 20000

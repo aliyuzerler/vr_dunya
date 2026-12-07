@@ -635,6 +635,8 @@ internal sealed class LibreMetaverseEventBridge : IDisposable
     /// <summary>Olayı havuza asenkron ve güvenle yayınlar (bağlantı koptuysa sessizce düşer).</summary>
     private void Publish(WorldEvent worldEvent)
     {
+        // Faz 15 ölçümü: yayımlanan olay (tür etiketli; PII yok).
+        OpenSimGateway.Application.Observability.GatewayMetrics.EventPublished(worldEvent.Type);
         if (Volatile.Read(ref _disposed) == 1)
         {
             return;

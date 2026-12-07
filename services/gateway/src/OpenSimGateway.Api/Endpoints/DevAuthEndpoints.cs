@@ -35,6 +35,7 @@ public static class DevAuthEndpoints
             var appUserId = devUsers.VerifyCredentials(request.Username, request.Password);
             if (appUserId is null)
             {
+                Application.Observability.GatewayMetrics.LoginAttempt("invalid");
                 return Results.Json(
                     ErrorEnvelope.Create(
                         code: "INVALID_CREDENTIALS",
@@ -47,6 +48,7 @@ public static class DevAuthEndpoints
             var ban = await moderation.GetActiveBanAsync(appUserId.Value);
             if (ban is not null)
             {
+                Application.Observability.GatewayMetrics.LoginAttempt("banned");
                 return Results.Json(
                     ErrorEnvelope.Create(
                         code: "USER_BANNED",
@@ -57,6 +59,7 @@ public static class DevAuthEndpoints
 
             // RBAC (Faz 14): rol çözümü → token'a "app_role" claim (least privilege).
             var accessToken = tokens.CreateAccessToken(appUserId.Value, devUsers.GetRole(appUserId.Value));
+            Application.Observability.GatewayMetrics.LoginAttempt("ok");
             return Results.Ok(new { accessToken, tokenType = "Bearer" });
         }).RequireRateLimiting(RateLimitSetup.AuthPolicy);
 

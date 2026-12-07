@@ -1,0 +1,4 @@
+# Maestro yapılandırması (Faz 15 — prompts/15 Görev 2)
+# Çalıştırma: maestro test .maestro/  (cihaz/emülatör bağlı olmalı)
+# CI: .github/workflows/maestro-e2e.yml (emülatör + maestro kurulumu)
+appId: com.anonymous.opensimdunya
